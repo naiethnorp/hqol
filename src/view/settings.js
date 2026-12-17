@@ -117,10 +117,10 @@ export function openSettings({ site, ctx, onClose }) {
     field("Show titles", check("showTitle")),
     field("Large preview on hover", check("hoverPreview")),
     field("Hover delay (ms)", number("hoverDelay", 0, 3000, 50)),
+    field("Infinite scroll", check("infiniteScroll"), "Load the next page by itself when you scroll near the end of the list, instead of pressing Load more."),
 
     h("h3", { text: "Filtering" }),
     field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),
-    field("Auto-load next page at the end", check("infiniteScroll")),
 
     h("h3", { text: `Highlight tags (${site.name})` }),
     h("div", {

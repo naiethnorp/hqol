@@ -73,7 +73,6 @@ export class AreaView {
       }),
       settings.on("change", ({ key }) => {
         applyTheme(this.host);
-        if (key === "infiniteScroll" || key === "*") this.syncToolbar();
         if (key === "sort" || key === "*") this.applySort();
       }),
     ];
@@ -101,7 +100,7 @@ export class AreaView {
 
   // ---------- toolbar ----------
   // One row on every screen. The area is a size container: as it narrows, the
-  // stats get short, the extras (pages per load, auto-load, settings, site view)
+  // stats get short, the extras (pages per load, settings, site view)
   // move into the ⋯ menu, and then the labels turn into icons (styles.css).
   buildToolbar() {
     const paginate = this.area.paginate;
@@ -128,9 +127,6 @@ export class AreaView {
     this.menuPages = h("input", { class: "num", type: "number", min: "1", value: "1", oninput: () => syncPages(this.menuPages, this.loadInput) });
     this.loadBtn = h("button", { class: "btn load", title: "Load more pages (l)", onclick: () => this.actions.loadMore(pages()) },
       h("span", { class: "lbl", text: "Load more" }), h("span", { class: "ic", text: "+More" }));
-    const autoLoad = () => h("input", { type: "checkbox", onchange: (e) => settings.set("infiniteScroll", e.target.checked) });
-    this.infiniteBoxes = paginate ? [autoLoad(), autoLoad()] : [];
-    const autoLabel = (box) => h("label", { class: "check", title: "Load the next page when you reach the end" }, box, "Auto-load");
 
     const settingsBtn = () => h("button", { class: "btn icon", text: "⚙", title: "Settings (s)", onclick: () => { this.closeMenu(); this.actions.openSettings(); } });
     const viewBtn = () => h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => { this.closeMenu(); this.actions.toggleView(); } });
@@ -139,7 +135,7 @@ export class AreaView {
       "div",
       { class: "menu", hidden: true },
       h("div", { class: "menu-head" }, h("span", { class: "brand", text: "HQoL – Your QoL H Tools" }), (this.menuStats = h("span", { class: "stats" }))),
-      paginate ? [h("label", { class: "menu-row" }, "Pages per load", this.menuPages), h("div", { class: "menu-row" }, autoLabel(this.infiniteBoxes[1]))] : null,
+      paginate ? h("label", { class: "menu-row" }, "Pages per load", this.menuPages) : null,
       h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.openSettings(); } }, h("span", { text: "⚙" }), "Settings", h("kbd", { text: "s" })),
       h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.toggleView(); } }, h("span", { text: "⇄" }), "Site's own view", h("kbd", { text: "v" })),
     );
@@ -157,7 +153,7 @@ export class AreaView {
       h("span", { class: "grow" }),
       this.statsShort,
       this.progress,
-      paginate ? [h("span", { class: "wide" }, this.loadInput), this.loadBtn, h("span", { class: "wide" }, autoLabel(this.infiniteBoxes[0]))] : null,
+      paginate ? [h("span", { class: "wide" }, this.loadInput), this.loadBtn] : null,
       h("span", { class: "sep wide" }),
       h("span", { class: "wide" }, settingsBtn()),
       h("span", { class: "wide" }, viewBtn()),
@@ -190,7 +186,6 @@ export class AreaView {
   syncToolbar() {
     if (!this.primary) return;
     this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
-    for (const box of this.infiniteBoxes) box.checked = settings.get("infiniteScroll");
     this.panelBtn.classList.toggle("on", !this.panel?.hidden);
     const ticked = this.filter.marked.size;
     this.tagCount.textContent = ticked ? String(ticked) : "";
