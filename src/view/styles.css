@@ -339,7 +339,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tip .ns-row { margin-top: 4px; }
 .tip .ns-row:first-child { margin-top: 0; }
 .tip.landscape .cols { flex-direction: column; }
-.tip.landscape .preview { flex: none; width: 100%; max-height: 360px; object-position: center; }
+.tip.landscape .preview { flex: none; width: auto; max-width: 100%; height: auto; max-height: 200px; object-position: left; }
 @media (max-width: 640px) {
   .tip .cols { flex-direction: column; }
   .tip .preview { width: 100%; flex-basis: auto; }
