@@ -167,3 +167,20 @@ test("model: language flags", async () => {
   assert.equal(flagOf("zxx"), null);
   assert.equal(flagOf("other"), null);
 });
+
+test("nhentai: embedded SvelteKit API data (200 only, any parameter order)", { skip: !existsSync(fx("nhentai/language.html")) }, () => {
+  const d = doc("nhentai/language.html");
+  const tag = nh.embeddedApi(d, "/api/v2/tags/language/english");
+  assert.equal(typeof tag?.id, "number");
+  const list = nh.embeddedApi(d, `/api/v2/galleries/tagged?page=1&sort=date&tag_id=${tag.id}`);
+  assert.ok(list.result.length > 0);
+  assert.ok(Array.isArray(list.result[0].tag_ids));
+  assert.equal(nh.embeddedApi(d, `/api/v2/galleries/tagged?tag_id=${tag.id}&sort=date&page=2`), null, "other page");
+  assert.equal(nh.embeddedApi(null, "/api/v2/zones"), null);
+
+  const bad = new DOMParser().parseFromString(
+    `<script type="application/json" data-sveltekit-fetched data-url="/api/v2/galleries/popular">{"status":429,"statusText":"","headers":{},"body":"{\\"error\\":\\"Rate limit exceeded\\"}"}</script>`,
+    "text/html",
+  );
+  assert.equal(nh.embeddedApi(bad, "/api/v2/galleries/popular"), null, "a 429 the server got is not data");
+});

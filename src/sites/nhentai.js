@@ -11,6 +11,22 @@ import { ensureReaderDefaults, watchReaderSettings } from "./nhentai-reader.js";
 import { defaultHighlights } from "../core/highlight.js";
 
 const API = "/api/v2";
+const READY_TIMEOUT_MS = 5000;
+
+/** Resolve once `test()` is truthy (checked on DOM changes), or after `ms`. */
+function waitFor(test, ms) {
+  if (test()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      obs.disconnect();
+      clearTimeout(timer);
+      resolve();
+    };
+    const obs = new MutationObserver(() => test() && done());
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    const timer = setTimeout(done, ms);
+  });
+}
 const TAG_ROUTES = ["tag", "artist", "character", "parody", "group", "language", "category"];
 const THUMB_SERVERS = ["https://t1.nhentai.net", "https://t2.nhentai.net", "https://t3.nhentai.net", "https://t4.nhentai.net"];
 const LANG_SKIP = new Set(["translated", "rewrite"]);
@@ -129,6 +145,33 @@ function guessLangFromTitle(title) {
 }
 
 /** Map a site URL to the API URL of its main list, for page n. */
+/** Same API call? Path and query, in any parameter order. */
+function sameApiUrl(a, b) {
+  const ua = new URL(a, "https://x"), ub = new URL(b, "https://x");
+  const q = (u) => [...u.searchParams].map(([k, v]) => `${k}=${v}`).sort().join("&");
+  return ua.pathname === ub.pathname && q(ua) === q(ub);
+}
+
+/**
+ * An API response the server embedded in the loaded page (SvelteKit's
+ * script[data-sveltekit-fetched]), if it was a 200. Saves a request on the
+ * first load; the server's own call can be rate-limited too, so check status.
+ */
+export function embeddedApi(doc, url) {
+  if (!doc) return null;
+  for (const s of doc.querySelectorAll("script[data-sveltekit-fetched][data-url]")) {
+    if (!sameApiUrl(s.getAttribute("data-url"), url)) continue;
+    try {
+      const o = JSON.parse(s.textContent);
+      if (o.status !== 200) return null;
+      return typeof o.body === "string" ? JSON.parse(o.body) : o.body;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function listApiFor(loc, n, ctx) {
   const sp = new URLSearchParams(loc.search);
   const path = loc.pathname.replace(/\/+$/, "") || "/";
@@ -160,6 +203,11 @@ export default {
     connect: ["nhentai.net"],
   },
   match: (loc) => loc.host === "nhentai.net",
+  // SvelteKit hydrates the server's HTML on load and walks its DOM to do it: an
+  // <hqol-root> in there before that makes hydration fail, and the site then
+  // redraws the page from scratch, dropping our areas. Its root component adds
+  // #svelte-announcer once mounted, so mount after that (or after a timeout).
+  ready: () => waitFor(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
   queue: { concurrency: 2, delay: 250 },
   capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
   warningTags: defaultHighlights(),
@@ -209,22 +257,22 @@ export default {
     const loc = ctx.location;
     let data;
     if (area.key === "popular") {
-      data = await ctx.queue.add(() => api(`${API}/galleries/popular`), { priority: 90 });
-      data = { result: data, num_pages: 1 };
+      const url = `${API}/galleries/popular`;
+      data = embeddedApi(ctx.liveDocument, url) || (await ctx.queue.add(() => api(url), { priority: 90 }));
+      data = { result: data.result || data, num_pages: 1 };
     } else if (area.key === "related") {
       data = await ctx.queue.add(() => api(`${API}/galleries/${route.galleryId}/related`), { priority: 80 });
       data = { result: data.result || data, num_pages: 1 };
     } else {
       if (route.tagRoute && ctx.tagId == null) {
-        const t = await ctx.queue.add(() => api(`${API}/tags/${route.tagRoute.type}/${encodeURIComponent(route.tagRoute.slug)}`), {
-          priority: 95,
-        });
+        const tagUrl = `${API}/tags/${route.tagRoute.type}/${encodeURIComponent(route.tagRoute.slug)}`;
+        const t = embeddedApi(ctx.liveDocument, tagUrl) || (await ctx.queue.add(() => api(tagUrl), { priority: 95 }));
         ctx.tagId = t.id;
       }
       const url = listApiFor(loc, n, ctx);
       if (!url) throw new Error("no API for this page");
       const bucket = route.favoritesPage ? "favorites" : "default";
-      data = await ctx.queue.add(() => api(url), { priority: 90, key: url, bucket });
+      data = embeddedApi(ctx.liveDocument, url) || (await ctx.queue.add(() => api(url), { priority: 90, key: url, bucket }));
     }
     const entries = data.result || [];
     const dict = await resolveTagIds(ctx, entries.flatMap((e) => e.tag_ids || []));

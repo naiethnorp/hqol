@@ -115,8 +115,11 @@ export function start(site, { version, build }) {
   window.hqol = app;
   exposeDebugHandle(app);
 
-  domReady().then(() => {
+  domReady().then(async () => {
     ensurePageStyle();
+    // Some sites build their page in JS over the server's HTML (nhentai: SvelteKit
+    // hydration). Our elements in their tree before that make it fail and redraw.
+    await site.ready?.();
     initShortcuts(app);
     // The first mount can read the page that's already loaded; after an SPA
     // route change the DOM may be stale, so adapters fetch instead.
