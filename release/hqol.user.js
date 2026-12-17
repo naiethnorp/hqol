@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.0.1
+// @version     1.0.2
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -226,7 +226,7 @@
       text = await res.text();
     } else {
       ({ status, text, retryAfter } = await new Promise((resolve, reject) => {
-        const req2 = gmXhr({
+        const req3 = gmXhr({
           url: abs,
           method,
           headers,
@@ -239,7 +239,7 @@
           ontimeout: () => reject(new RequestError("timeout", { kind: "network", url: abs }))
         });
         signal?.addEventListener("abort", () => {
-          req2?.abort?.();
+          req3?.abort?.();
           reject(new RequestError("aborted", { kind: "aborted", url: abs }));
         });
       }));
@@ -443,6 +443,95 @@
     }
     _finish(task) {
       if (task.key && this.byKey.get(task.key) === task) this.byKey.delete(task.key);
+    }
+  };
+
+  // src/core/tagdb.js
+  var DB_NAME = "hqol-tags";
+  var STORE = "tags";
+  var UNKNOWN_TTL = 30 * 24 * 3600 * 1e3;
+  var LEGACY_KEY = "tags";
+  var LEGACY_TTL = 30 * 24 * 3600 * 1e3;
+  var req = (r) => new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  function openDb(idb) {
+    return new Promise((resolve, reject) => {
+      const r = idb.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "k" });
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.onblocked = () => reject(new Error("IndexedDB blocked"));
+    });
+  }
+  var isUnknown = (id, v) => v?.[1] === `#${id}`;
+  var TagDB = class {
+    /** cache: the site's Cache (old dictionary, and the fallback). */
+    constructor(site2, { idb = globalThis.indexedDB, cache = null, now = Date.now } = {}) {
+      this.site = site2;
+      this.idb = idb;
+      this.cache = cache;
+      this.now = now;
+      this.dict = null;
+      this.db = null;
+      this._loading = null;
+    }
+    /** The dictionary as a plain object (the same object every time). */
+    load() {
+      return this._loading || (this._loading = this._load());
+    }
+    async _load() {
+      const dict = {};
+      try {
+        if (!this.idb) throw new Error("no IndexedDB");
+        this.db = await openDb(this.idb);
+        const range = IDBKeyRange.bound(`${this.site}:`, `${this.site}:￿`);
+        const recs = await req(this.db.transaction(STORE).objectStore(STORE).getAll(range));
+        const cutoff = this.now() - UNKNOWN_TTL;
+        for (const r of recs) if (!(isUnknown(r.id, r.v) && r.at < cutoff)) dict[r.id] = r.v;
+        const legacy = this.cache?.get(LEGACY_KEY);
+        if (legacy) {
+          const moved = Object.entries(legacy).filter(([id]) => !(id in dict));
+          for (const [id, v] of moved) dict[id] = v;
+          await this._write(moved);
+          this.cache.delete(LEGACY_KEY);
+          log.debug("tag dictionary moved to IndexedDB", moved.length);
+        }
+      } catch (e) {
+        log.debug("tag dictionary: IndexedDB unavailable, using localStorage", e?.message);
+        this.db = null;
+        Object.assign(dict, this.cache?.get(LEGACY_KEY) || {});
+      }
+      this.dict = dict;
+      return dict;
+    }
+    /** Add entries [[id, [type, name]], ...] to the dictionary and store them. */
+    async put(entries) {
+      const dict = await this.load();
+      for (const [id, v] of entries) dict[id] = v;
+      if (!entries.length) return;
+      if (this.db) {
+        try {
+          await this._write(entries);
+          return;
+        } catch (e) {
+          log.debug("tag dictionary write failed", e?.message);
+        }
+      }
+      this.cache?.set(LEGACY_KEY, dict, LEGACY_TTL);
+    }
+    async _write(entries) {
+      if (!entries.length) return;
+      const tx = this.db.transaction(STORE, "readwrite");
+      const st = tx.objectStore(STORE);
+      const at = this.now();
+      for (const [id, v] of entries) st.put({ k: `${this.site}:${id}`, site: this.site, id: String(id), v, at });
+      await new Promise((res, rej) => {
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error);
+        tx.onabort = () => rej(tx.error);
+      });
     }
   };
 
@@ -708,24 +797,19 @@
       headers: { Accept: "application/json", ...authHeaders(), ...opts.headers }
     });
   }
-  function tagDict(ctx) {
-    if (!ctx.tagDict) ctx.tagDict = ctx.cache.get("tags") || {};
-    return ctx.tagDict;
-  }
-  function saveTagDict(ctx) {
-    clearTimeout(ctx.tagSaveTimer);
-    ctx.tagSaveTimer = setTimeout(() => ctx.cache.set("tags", ctx.tagDict, 30 * 24 * 3600 * 1e3), 500);
+  function tagDB(ctx) {
+    return ctx.tagDB || (ctx.tagDB = new TagDB("nhentai", { cache: ctx.cache }));
   }
   async function resolveTagIds(ctx, ids) {
-    const dict = tagDict(ctx);
-    const missing = [...new Set(ids)].filter((id) => !(id in dict));
+    const db = tagDB(ctx);
+    const dict = await db.load();
+    const missing = [...new Set(ids.map(String))].filter((id) => !(id in dict));
     for (let i = 0; i < missing.length; i += TAG_CHUNK) {
       const chunk = missing.slice(i, i + TAG_CHUNK);
       const list = await ctx.queue.add(() => api(`${API}/tags/ids?ids=${chunk.join(",")}`), { priority: 50 });
-      for (const t of list || []) dict[t.id] = [t.type, t.name];
-      for (const id of chunk) if (!(id in dict)) dict[id] = ["tag", `#${id}`];
+      const got = new Map((list || []).map((t) => [String(t.id), [t.type, t.name]]));
+      await db.put(chunk.map((id) => [id, got.get(id) || ["tag", `#${id}`]]));
     }
-    if (missing.length) saveTagDict(ctx);
     return dict;
   }
   function tagsFrom(entries) {
@@ -1543,25 +1627,25 @@
   };
 
   // src/core/gallerydb.js
-  var DB_NAME = "hqol";
+  var DB_NAME2 = "hqol";
   var DB_VERSION = 1;
-  var STORE = "galleries";
+  var STORE2 = "galleries";
   var DAY = 24 * 3600 * 1e3;
   var REFRESH_AFTER = 90 * DAY;
   var GONE_TTL = DAY;
   var TOUCH_EVERY = 12 * 3600 * 1e3;
   var PRUNE_EVERY = DAY;
-  var req = (r) => new Promise((resolve, reject) => {
+  var req2 = (r) => new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
-  function openDb(idb) {
+  function openDb2(idb) {
     return new Promise((resolve, reject) => {
-      const r = idb.open(DB_NAME, DB_VERSION);
+      const r = idb.open(DB_NAME2, DB_VERSION);
       r.onupgradeneeded = () => {
         const db = r.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const s = db.createObjectStore(STORE, { keyPath: "k" });
+        if (!db.objectStoreNames.contains(STORE2)) {
+          const s = db.createObjectStore(STORE2, { keyPath: "k" });
           s.createIndex("site_seen", ["site", "seen"]);
         }
       };
@@ -1572,17 +1656,17 @@
   }
   var IdbBackend = class {
     constructor(idb) {
-      this.ready = openDb(idb);
+      this.ready = openDb2(idb);
     }
     async getMany(keys) {
       const db = await this.ready;
-      const st = db.transaction(STORE).objectStore(STORE);
-      return Promise.all(keys.map((k) => req(st.get(k))));
+      const st = db.transaction(STORE2).objectStore(STORE2);
+      return Promise.all(keys.map((k) => req2(st.get(k))));
     }
     async putMany(recs) {
       const db = await this.ready;
-      const tx = db.transaction(STORE, "readwrite");
-      const st = tx.objectStore(STORE);
+      const tx = db.transaction(STORE2, "readwrite");
+      const st = tx.objectStore(STORE2);
       for (const r of recs) st.put(r);
       await new Promise((res, rej) => {
         tx.oncomplete = res;
@@ -1593,8 +1677,8 @@
     /** Delete this site's records not seen since `cutoff`, then the least recently seen beyond `max`. */
     async prune(site2, cutoff, max) {
       const db = await this.ready;
-      const tx = db.transaction(STORE, "readwrite");
-      const idx = tx.objectStore(STORE).index("site_seen");
+      const tx = db.transaction(STORE2, "readwrite");
+      const idx = tx.objectStore(STORE2).index("site_seen");
       let removed = 0;
       await new Promise((res, rej) => {
         const c = idx.openCursor(IDBKeyRange.bound([site2, 0], [site2, cutoff]));
@@ -1608,7 +1692,7 @@
         c.onerror = () => rej(c.error);
       });
       const range = IDBKeyRange.bound([site2, -Infinity], [site2, Infinity]);
-      const count = await req(idx.count(range));
+      const count = await req2(idx.count(range));
       let extra = count - max;
       if (extra > 0) {
         await new Promise((res, rej) => {
@@ -1628,7 +1712,7 @@
     }
     async stats(site2) {
       const db = await this.ready;
-      const idx = db.transaction(STORE).objectStore(STORE).index("site_seen");
+      const idx = db.transaction(STORE2).objectStore(STORE2).index("site_seen");
       let count = 0;
       let bytes = 0;
       await new Promise((res, rej) => {
@@ -1646,8 +1730,8 @@
     }
     async clear(site2) {
       const db = await this.ready;
-      const tx = db.transaction(STORE, "readwrite");
-      const idx = tx.objectStore(STORE).index("site_seen");
+      const tx = db.transaction(STORE2, "readwrite");
+      const idx = tx.objectStore(STORE2).index("site_seen");
       await new Promise((res, rej) => {
         const c = idx.openCursor(IDBKeyRange.bound([site2, -Infinity], [site2, Infinity]));
         c.onsuccess = () => {
@@ -1989,6 +2073,13 @@
       this.marked = new Set(marked);
       this.languages = new Set(languages);
       this.warningTags = warningTags;
+      this.rev = 0;
+      this._cls = /* @__PURE__ */ new WeakMap();
+    }
+    /** Every filter change goes through "change" (also code that edits the sets directly). */
+    emit(event, data) {
+      if (event === "change") this.rev++;
+      return super.emit(event, data);
     }
     setMode(mode) {
       if (this.mode === mode) return;
@@ -2017,8 +2108,15 @@
     isMarked(t) {
       return this.marked.has(tagKey(t)) || PLAIN_NS.has(t.ns) && this.marked.has(t.name);
     }
-    /** How an item should look right now. */
+    /** How an item should look right now (cached until the filter or the item's tags/language change). */
     classify(item) {
+      const hit = this._cls.get(item);
+      if (hit && hit.rev === this.rev && hit.tags === item.tags && hit.language === item.language) return hit.result;
+      const result = this._classify(item);
+      this._cls.set(item, { rev: this.rev, tags: item.tags, language: item.language, result });
+      return result;
+    }
+    _classify(item) {
       const warnings = warningsOf(item, this.warningTags);
       const warnKeys = new Set(warnings.map((w) => w.name));
       const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
@@ -2054,6 +2152,19 @@
       this.pageFirst = 1;
       this.pageLoaded = 1;
       this.pageMax = 1;
+      this.rev = 0;
+      this._counts = {};
+    }
+    emit(event, data) {
+      if (event === "add" || event === "update" || event === "remove") this.rev++;
+      return super.emit(event, data);
+    }
+    _cached(name, fn) {
+      const c = this._counts[name];
+      if (c && c.rev === this.rev) return c.value;
+      const value = fn();
+      this._counts[name] = { rev: this.rev, value };
+      return value;
     }
     /** Add items (dedupe by id). Returns the newly added items. */
     add(items) {
@@ -2092,6 +2203,9 @@
     }
     /** Map tagKey -> { tag, count } over current items. */
     tagCounts() {
+      return this._cached("tags", () => this._tagCounts());
+    }
+    _tagCounts() {
       const counts = /* @__PURE__ */ new Map();
       for (const it of this.items.values()) {
         for (const t of it.tags || []) {
@@ -2104,6 +2218,9 @@
       return counts;
     }
     languageCounts() {
+      return this._cached("languages", () => this._languageCounts());
+    }
+    _languageCounts() {
       const counts = /* @__PURE__ */ new Map();
       for (const it of this.items.values()) {
         const l = it.language || "other";
@@ -2943,11 +3060,17 @@ hqol-root { display: block; }
     schedulePanel() {
       if (!this.panel || this.panel.hidden) return;
       clearTimeout(this.panelTimer);
-      this.panelTimer = setTimeout(() => this.renderPanel(), 150);
+      this.panelTimer = setTimeout(() => {
+        if (this.panelKey !== this.panelStateKey()) this.renderPanel();
+      }, 150);
+    }
+    panelStateKey() {
+      return `${this.store.rev}:${this.filter.rev}`;
     }
     renderPanel() {
       const panel = this.panel;
       if (!panel || panel.hidden) return;
+      this.panelKey = this.panelStateKey();
       const focused = this.shadow.activeElement?.classList.contains("search");
       clear(panel);
       const counts = this.store.tagCounts();
@@ -3622,6 +3745,13 @@ hqol-root { display: block; }
 
   // src/app.js
   var ROUTE_POLL_MS = 400;
+  function exposeDebugHandle(app) {
+    try {
+      if (settings.get("debug")) pageWindow.hqol = app;
+      else if (pageWindow.hqol === app) delete pageWindow.hqol;
+    } catch {
+    }
+  }
   function start(site2, { version, build }) {
     installHooks();
     setChallengeCheck((text) => !!site2.isChallenge?.(text));
@@ -3686,14 +3816,14 @@ hqol-root { display: block; }
       else prompt("Copy this link:", url);
     });
     settings.on("change", ({ key }) => {
-      if (key === "debug" || key === "*") setDebug(settings.get("debug"));
+      if (key === "debug" || key === "*") {
+        setDebug(settings.get("debug"));
+        exposeDebugHandle(app);
+      }
       if (key === "queueDelay") app.queue.delay = (site2.queue?.delay ?? 300) + settings.get("queueDelay");
     });
     window.hqol = app;
-    try {
-      if (settings.get("debug") || localStorage.getItem("hqol:debug") === "1") pageWindow.hqol = app;
-    } catch {
-    }
+    exposeDebugHandle(app);
     domReady().then(() => {
       ensurePageStyle();
       initShortcuts(app);
@@ -3791,8 +3921,8 @@ hqol-root { display: block; }
   }
 
   // src/main.js
-  var VERSION = "1.0.1";
-  var BUILD = "2026-12-17T15:30:54.060Z";
+  var VERSION = "1.0.2";
+  var BUILD = "2026-12-17T15:46:21.836Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
