@@ -268,6 +268,9 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
 .chip.warn.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
 .chip.code { background: var(--accent); }
+/* On the cover: highlight and ticked-tag chips slightly see-through. */
+.card .ov.tl .chip { opacity: 0.8; }
+.card .ov.tl .chip.warn.off { opacity: 0.55; }
 .chip.lang { text-transform: uppercase; font-weight: 600; }
 .chip.lang.flag {
   background: none;
