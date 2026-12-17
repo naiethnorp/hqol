@@ -66,6 +66,8 @@ export class AreaController {
     this.unsubs = [
       ctx.filter.on("change", () => this.primary && ctx.saveView()),
       ctx.events.on("favs", () => this.applyFavs()),
+      ...(ctx.reading ? [ctx.reading.on("change", (c) => this.applyRead(c))] : []),
+      settings.on("change", ({ key }) => (key === "readerRemember" || key === "*") && ctx.reading && this.applyRead({ all: true })),
     ];
 
     await this.loadPage(this.store.pageLoaded, true);
@@ -179,6 +181,16 @@ export class AreaController {
     for (const it of this.store.items.values()) {
       const fav = ids.has(it.id);
       if (it.fav !== fav && !(this.route.favoritesPage && it.fav)) this.store.update(it.id, { fav });
+    }
+  }
+
+  /** Reading progress changed (here or in another tab): update those cards. */
+  applyRead({ id, all } = {}) {
+    const on = settings.get("readerRemember");
+    const ids = all ? [...this.store.items.keys()] : id && this.store.items.has(id) ? [id] : [];
+    for (const k of ids) {
+      const read = on ? this.ctx.reading.get(k) : null;
+      if (JSON.stringify(read) !== JSON.stringify(this.store.items.get(k).read || null)) this.store.update(k, { read });
     }
   }
 

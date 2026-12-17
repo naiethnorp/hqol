@@ -5,8 +5,11 @@
 //
 // Record: { k: "<site>:<id>", site, id, page, pages, at }
 // Falls back to memory only (progress lasts for the tab) if IndexedDB is blocked.
+// Other tabs of the site hear about changes through a BroadcastChannel, so their
+// cards update without a reload. Emits "change" ({ id } or { all: true }).
 
 import { log } from "./log.js";
+import { Emitter } from "./events.js";
 
 const DB_NAME = "hqol-read";
 const STORE = "read";
@@ -36,8 +39,9 @@ function done(tx) {
   });
 }
 
-export class ReadDB {
-  constructor(site, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE } = {}) {
+export class ReadDB extends Emitter {
+  constructor(site, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE, broadcast = typeof BroadcastChannel === "function" } = {}) {
+    super();
     this.site = site;
     this.idb = idb;
     this.now = now;
@@ -45,6 +49,40 @@ export class ReadDB {
     this.map = new Map();
     this.db = null;
     this._loading = null;
+    this.channel = null;
+    if (broadcast) {
+      try {
+        this.channel = new BroadcastChannel(`hqol-read:${site}`);
+        this.channel.onmessage = (e) => this._remote(e.data);
+      } catch {
+        this.channel = null;
+      }
+    }
+  }
+
+  /** A change made in another tab (already stored): take it into memory. */
+  _remote(msg) {
+    if (!msg) return;
+    if (msg.clear) {
+      this.map.clear();
+      this.emit("change", { all: true });
+    } else if (msg.id) {
+      this.map.set(String(msg.id), { page: msg.page, pages: msg.pages, at: msg.at });
+      this.emit("change", { id: String(msg.id) });
+    }
+  }
+
+  _post(msg) {
+    try {
+      this.channel?.postMessage(msg);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  close() {
+    this.channel?.close();
+    this.channel = null;
   }
 
   /** Load this site's progress into memory (once). */
@@ -82,24 +120,30 @@ export class ReadDB {
     await this.load();
     const rec = { page, pages, at: this.now() };
     this.map.set(String(id), rec);
-    if (!this.db) return;
-    try {
-      const tx = this.db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
-      await done(tx);
-    } catch (e) {
-      log.debug("reading progress write failed", e?.message);
+    this.emit("change", { id: String(id) });
+    if (this.db) {
+      try {
+        const tx = this.db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
+        await done(tx);
+      } catch (e) {
+        log.debug("reading progress write failed", e?.message);
+      }
     }
+    this._post({ id: String(id), ...rec });
   }
 
   /** Forget this site's progress. */
   async clear() {
     await this.load();
     this.map.clear();
-    if (!this.db) return;
-    const tx = this.db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(IDBKeyRange.bound(`${this.site}:`, `${this.site}:\uffff`));
-    await done(tx);
+    this.emit("change", { all: true });
+    if (this.db) {
+      const tx = this.db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(IDBKeyRange.bound(`${this.site}:`, `${this.site}:\uffff`));
+      await done(tx);
+    }
+    this._post({ clear: true });
   }
 }
 
