@@ -11,6 +11,16 @@ export class FilterState extends Emitter {
     this.marked = new Set(marked);
     this.languages = new Set(languages);
     this.warningTags = warningTags;
+    // classify() results, per item. Valid while the filter's rev and the
+    // item's tags array and language are the ones they were computed from.
+    this.rev = 0;
+    this._cls = new WeakMap();
+  }
+
+  /** Every filter change goes through "change" (also code that edits the sets directly). */
+  emit(event, data) {
+    if (event === "change") this.rev++;
+    return super.emit(event, data);
   }
 
   setMode(mode) {
@@ -46,8 +56,16 @@ export class FilterState extends Emitter {
     return this.marked.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.marked.has(t.name));
   }
 
-  /** How an item should look right now. */
+  /** How an item should look right now (cached until the filter or the item's tags/language change). */
   classify(item) {
+    const hit = this._cls.get(item);
+    if (hit && hit.rev === this.rev && hit.tags === item.tags && hit.language === item.language) return hit.result;
+    const result = this._classify(item);
+    this._cls.set(item, { rev: this.rev, tags: item.tags, language: item.language, result });
+    return result;
+  }
+
+  _classify(item) {
     const warnings = warningsOf(item, this.warningTags);
     const warnKeys = new Set(warnings.map((w) => w.name));
     const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
@@ -85,6 +103,21 @@ export class AreaStore extends Emitter {
     this.pageFirst = 1; // first page shown
     this.pageLoaded = 1; // last page loaded
     this.pageMax = 1; // last page that exists
+    this.rev = 0; // bumped on add/update/remove: the counts below are cached by it
+    this._counts = {};
+  }
+
+  emit(event, data) {
+    if (event === "add" || event === "update" || event === "remove") this.rev++;
+    return super.emit(event, data);
+  }
+
+  _cached(name, fn) {
+    const c = this._counts[name];
+    if (c && c.rev === this.rev) return c.value;
+    const value = fn();
+    this._counts[name] = { rev: this.rev, value };
+    return value;
   }
 
   /** Add items (dedupe by id). Returns the newly added items. */
@@ -128,6 +161,10 @@ export class AreaStore extends Emitter {
 
   /** Map tagKey -> { tag, count } over current items. */
   tagCounts() {
+    return this._cached("tags", () => this._tagCounts());
+  }
+
+  _tagCounts() {
     const counts = new Map();
     for (const it of this.items.values()) {
       for (const t of it.tags || []) {
@@ -141,6 +178,10 @@ export class AreaStore extends Emitter {
   }
 
   languageCounts() {
+    return this._cached("languages", () => this._languageCounts());
+  }
+
+  _languageCounts() {
     const counts = new Map();
     for (const it of this.items.values()) {
       const l = it.language || "other";

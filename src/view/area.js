@@ -153,12 +153,20 @@ export class AreaView {
   schedulePanel() {
     if (!this.panel || this.panel.hidden) return;
     clearTimeout(this.panelTimer);
-    this.panelTimer = setTimeout(() => this.renderPanel(), 150);
+    this.panelTimer = setTimeout(() => {
+      // A background update that changed neither the items nor the filter: keep the panel as it is.
+      if (this.panelKey !== this.panelStateKey()) this.renderPanel();
+    }, 150);
+  }
+
+  panelStateKey() {
+    return `${this.store.rev}:${this.filter.rev}`;
   }
 
   renderPanel() {
     const panel = this.panel;
     if (!panel || panel.hidden) return;
+    this.panelKey = this.panelStateKey();
     const focused = this.shadow.activeElement?.classList.contains("search");
     clear(panel);
     const counts = this.store.tagCounts();
