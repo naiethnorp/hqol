@@ -17,7 +17,8 @@ A userscript (Tampermonkey) that replaces the gallery lists of supported sites w
 - Settings: card size (Auto: small on narrow screens), theme, hover preview, highlight tags per site (text, emoji or a small image, a color, on/off; export / import), gallery cache retention (IndexedDB), request delay, export / import
 - One-row toolbar on every screen: on narrower ones the stats get short and pages per load, settings and the site's view move into the ⋯ menu; on phones the labels become icons
 - Switch back to the site's own view at any time (`v` or the ⇄ button); HQoL falls back to it if a site changes and the adapter breaks
-- nhentai reader: default reader settings and a 30-page preload option
+- Reader: the same full-window reader on every site's reader page. Single page (click or tap the sides to turn) or a scrolling strip; fit width / height / original; left to right or right to left (the site's choice by default); page grid (`g`); ♥ adds or removes the favorite; a small status shows how many of the next pages are loaded (30 by default). The address bar follows the page, and Back leaves the reader in one step. Keys: `←` `→` `Space` `Home` `End`, `m` mode, `f` fit, `b`/`Esc` back to the gallery
+- nhentai's own reader (with the HQoL view off): default reader settings and a 30-page preload option
 
 ## Development
 ```bash

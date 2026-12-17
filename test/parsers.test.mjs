@@ -47,6 +47,7 @@ test("nhentai: routes", () => {
   assert.equal(r("https://nhentai.net/search?q=x&page=3").areas[0].page, 3);
   assert.equal(r("https://nhentai.net/g/123/").type, "gallery");
   assert.equal(r("https://nhentai.net/g/123/4/").type, "reader");
+  assert.equal(r("https://nhentai.net/g/123/4/").page, 4);
   assert.deepEqual(r("https://nhentai.net/tag/netorare/").tagRoute, { type: "tag", slug: "netorare" });
   assert.equal(r("https://nhentai.net/user/favorites").favoritesPage, true);
   assert.equal(r("https://nhentai.net/info/").type, "other");
@@ -111,6 +112,7 @@ test("hentainexus: routes and page links", () => {
   assert.equal(site.route(loc("/explore/hot")).areas[0].paginate, false);
   assert.equal(site.route(loc("/explore/categories")).type, "other");
   assert.equal(site.route(loc("/view/123")).type, "gallery");
+  assert.deepEqual(site.route(loc("/read/123/007")), { type: "reader", galleryId: "123", page: 7, areas: [] });
   assert.equal(site.pageHref(loc("/favorites/page/3"), 1), "/favorites");
   assert.equal(site.pageHref(loc("/favorites"), 2), "/favorites/page/2");
   assert.equal(site.pageHref(loc("/?q=tag:x"), 2), "/page/2?q=tag:x");
@@ -143,6 +145,9 @@ test("koakuma: route + anubis detection", () => {
   assert.equal(r("https://koakuma.moe/browse?page=3").areas[0].page, 3);
   assert.equal(r("https://koakuma.moe/library").favoritesPage, true);
   assert.equal(r("https://koakuma.moe/g/5").type, "gallery");
+  assert.equal(r("https://koakuma.moe/g/5/read/3").type, "reader");
+  assert.equal(r("https://koakuma.moe/g/5/read/3").page, 3);
+  assert.equal(r("https://koakuma.moe/g/5/download").type, "other");
   assert.ok(ko.default.isChallenge("<title>Making sure you&#39;re not a bot!</title>"));
   assert.ok(!ko.default.isChallenge("<html>normal</html>"));
 });
@@ -183,4 +188,50 @@ test("nhentai: embedded SvelteKit API data (200 only, any parameter order)", { s
     "text/html",
   );
   assert.equal(nh.embeddedApi(bad, "/api/v2/galleries/popular"), null, "a 429 the server got is not data");
+});
+
+test("nhentai: reader pages from the embedded gallery", () => {
+  const d = doc("nhentai/reader.html");
+  const g = nh.embeddedApi(d, "/api/v2/galleries/706329");
+  const r = nh.readerFromGallery(g);
+  assert.equal(r.pages.length, g.num_pages);
+  assert.equal(r.gallery, "/g/706329/");
+  const p = r.pages[0];
+  assert.equal(p.href, "/g/706329/1/");
+  assert.match(p.src, /^https:\/\/i\d\.nhentai\.net\/galleries\/\d+\/1\./);
+  assert.equal(p.alts.length, 3);
+  assert.ok(p.w > 0 && p.h > 0);
+  assert.match(p.thumb, /^https:\/\/t\d\.nhentai\.net\//);
+  assert.ok(r.title.length > 0);
+});
+
+test("hentainexus: reader data decodes like the site's reader", () => {
+  const expected = json("hentainexus/reader-expected.json");
+  const r = hn.parseReader(doc("hentainexus/reader.html"), "22482");
+  assert.equal(r.pages.length, expected.pageData.length);
+  assert.equal(r.pages[0].src, expected.pageData[0].image_avif);
+  assert.deepEqual(r.pages[0].alts, [expected.pageData[0].image_fallback]);
+  assert.equal(r.pages[4].href, "/read/22482/005");
+  assert.equal(r.title, "How to Win Over Your Longtime Friend");
+  assert.equal(r.dir, "ltr");
+  assert.equal(r.gallery, "/view/22482");
+  assert.equal(hn.parseReader(doc("hentainexus/gallery.html"), "1"), null);
+});
+
+test("koakuma: reader pages (local fixture)", { skip: !existsSync(fx("koakuma/reader.html")) }, () => {
+  const r = ko.parseReader(doc("koakuma/reader.html"), "31355");
+  assert.equal(r.pages.length, 102);
+  assert.equal(r.pages[0].href, "/g/31355/read/1");
+  assert.equal(r.pages[101].href, "/g/31355/read/102");
+  assert.ok(r.pages[0].w > 0 && r.pages[0].h > 0);
+  assert.match(r.pages[0].src, /^https:\/\//);
+  assert.equal(r.dir, null, "set by the site's JS from saved reader settings, so only the live page has it");
+  assert.equal(r.gallery, "/g/31355");
+  assert.ok(!/Koakuma$/.test(r.title));
+});
+
+test("koakuma: no reader on the Quick check page (local fixture)", { skip: !existsSync(fx("koakuma/reader-check.html")) }, () => {
+  const d = doc("koakuma/reader-check.html");
+  assert.equal(ko.parseReader(d, "31355"), null);
+  assert.equal(ko.default.reader.ready(d), false);
 });

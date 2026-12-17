@@ -117,6 +117,30 @@ export function parseGallery(doc) {
   return out;
 }
 
+/** Reader page -> reader data; null on the "Quick check" page that comes before it. */
+export function parseReader(doc, id) {
+  const links = [...doc.querySelectorAll("a[data-reader-preview][data-src]")];
+  if (!links.length) return null;
+  const pages = links
+    .map((a) => ({
+      n: intFrom(a.getAttribute("data-reader-preview")),
+      href: a.getAttribute("href") || `/g/${id}/read/${a.getAttribute("data-reader-preview")}`,
+      src: a.getAttribute("data-src"),
+      alts: [],
+      w: intFrom(a.getAttribute("data-width")),
+      h: intFrom(a.getAttribute("data-height")),
+      thumb: null,
+    }))
+    .sort((x, y) => x.n - y.n);
+  const dir = doc.querySelector("k-reader")?.getAttribute("data-direction");
+  const title = (doc.querySelector("title")?.textContent || "").replace(/\s*-\s*Koakuma\s*$/, "").trim();
+  return { title, gallery: `/g/${id}`, dir: dir === "rtl" || dir === "ltr" ? dir : null, pages };
+}
+
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+}
+
 export default {
   id: "koakuma",
   name: "Koakuma",
@@ -141,7 +165,7 @@ export default {
     const path = loc.pathname.replace(/\/+$/, "") || "/";
     let m;
     if ((m = path.match(/^\/g\/(\d+)$/))) return { type: "gallery", galleryId: m[1], areas: [] };
-    if ((m = path.match(/^\/g\/(\d+)\/.+/))) return { type: "reader", galleryId: m[1], areas: [] };
+    if ((m = path.match(/^\/g\/(\d+)\/read\/(\d+)$/))) return { type: "reader", galleryId: m[1], page: parseInt(m[2], 10), areas: [] };
     const page = parseInt(new URLSearchParams(loc.search).get("page") || "1", 10) || 1;
     const list = (extra = {}) => ({
       type: "list",
@@ -197,6 +221,18 @@ export default {
     return withParam(loc, "page", n);
   },
 
+  reader: {
+    // A daily Cloudflare "Quick check" page comes first at the same URL: leave it
+    // alone. Passing it loads the real reader, a new page.
+    ready: (doc) => !!doc.querySelector("a[data-reader-preview]"),
+    async load(ctx, route) {
+      const doc = ctx.liveDocument || (await ctx.queue.add(() => request(`/g/${route.galleryId}/read/1`, { type: "doc" }), { priority: 95 }));
+      const r = parseReader(doc, route.galleryId);
+      if (!r) throw new Error("the reader isn't open yet (Quick check)");
+      return r;
+    },
+  },
+
   favorites: {
     available: () => true,
     async loadAll(ctx) {
@@ -223,6 +259,22 @@ export default {
         if (e.status === 404) return false;
         throw e;
       }
+    },
+    async set(ctx, id, on) {
+      const headers = { "X-CSRF-Token": csrfToken(), "Content-Type": "application/vnd.api+json" };
+      const opts = on
+        ? {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ data: { type: "favorites", relationships: { gallery: { data: { type: "galleries", id: String(id) } } } } }),
+          }
+        : { method: "DELETE", headers };
+      await ctx.queue.add(() => jsonApi(on ? "/api/v1/me/favorites" : `/api/v1/me/favorites/${id}`, { ...opts, type: "text" }), {
+        priority: 99,
+        bucket: "favorites",
+        retries: 0,
+      });
+      return on;
     },
     watch(url, method) {
       if (method === "GET") return null;

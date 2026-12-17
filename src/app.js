@@ -19,6 +19,7 @@ import { toast } from "./view/toast.js";
 import { AreaController } from "./features/area.js";
 import { initFavorites } from "./features/favorites.js";
 import { onGalleryPage } from "./features/gallery.js";
+import { ReaderController } from "./features/reader.js";
 import { initShortcuts } from "./features/shortcuts.js";
 
 const ROUTE_POLL_MS = 400;
@@ -146,6 +147,11 @@ function watchRoutes(app) {
     const k = routeKey();
     if (k === last) return;
     last = k;
+    // The reader puts each page's URL in the address bar itself.
+    if (k === app.expectRoute) {
+      app.expectRoute = null;
+      return;
+    }
     app.liveDocument = null;
     log.debug("route change", k);
     app.remount();
@@ -191,6 +197,11 @@ function remount(app) {
   if (route.type === "gallery") onGalleryPage(app, route);
   page.cleanup = site.onPage?.(app, route) || null;
 
+  if (route.type === "reader" && site.reader) {
+    mountReader(app, page, route);
+    return;
+  }
+
   if (!route.areas.length) return;
   if (!settings.get("enabled")) {
     showFloatingToggle(app);
@@ -211,9 +222,31 @@ function remount(app) {
   }
 }
 
+/**
+ * The HQoL reader, once the site's reader is really there (koakuma shows a
+ * "Quick check" page first, at the same URL).
+ */
+function mountReader(app, page, route) {
+  const { site } = app;
+  if (site.reader.ready && !site.reader.ready(document)) {
+    log.debug("reader: the site's reader isn't there (bot check?)");
+    return;
+  }
+  if (!settings.get("enabled")) {
+    showFloatingToggle(app);
+    return;
+  }
+  const c = new ReaderController(app, route);
+  page.controllers.push(c);
+  c.mount().then((ok) => {
+    if (!ok && app.page === page) page.controllers = page.controllers.filter((x) => x !== c);
+  });
+}
+
 /** Small pill to switch the HQoL view back on. */
 function showFloatingToggle(app) {
-  if (!app.page?.route.areas.length) return;
+  const route = app.page?.route;
+  if (!route?.areas.length && !(route?.type === "reader" && app.site.reader)) return;
   const root = createRoot("floating");
   root.host.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483000;";
   root.body.append(

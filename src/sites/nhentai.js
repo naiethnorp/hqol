@@ -29,6 +29,7 @@ function waitFor(test, ms) {
 }
 const TAG_ROUTES = ["tag", "artist", "character", "parody", "group", "language", "category"];
 const THUMB_SERVERS = ["https://t1.nhentai.net", "https://t2.nhentai.net", "https://t3.nhentai.net", "https://t4.nhentai.net"];
+const IMAGE_SERVERS = ["https://i1.nhentai.net", "https://i2.nhentai.net", "https://i3.nhentai.net", "https://i4.nhentai.net"];
 const LANG_SKIP = new Set(["translated", "rewrite"]);
 const TAG_CHUNK = 100;
 const FAV_PAGE_LIMIT = 200;
@@ -131,6 +132,34 @@ export function itemFromGallery(g) {
   };
 }
 
+/** Same server for a gallery as the site picks (id mod 4), the others as fallbacks. */
+function serverUrls(servers, id, path) {
+  const n = servers.length;
+  const first = Number(id) % n;
+  return servers.map((_, i) => `${servers[(first + i) % n]}/${path}`);
+}
+
+/** Full gallery (GET /galleries/{id}) -> reader data. */
+export function readerFromGallery(g) {
+  const id = String(g.id);
+  return {
+    title: g.title?.english || g.title?.pretty || g.title?.japanese || `#${id}`,
+    gallery: `/g/${id}/`,
+    dir: null,
+    pages: (g.pages || []).map((p, i) => {
+      const [src, ...alts] = serverUrls(IMAGE_SERVERS, id, p.path);
+      return {
+        href: `/g/${id}/${p.number || i + 1}/`,
+        src,
+        alts,
+        w: p.width || null,
+        h: p.height || null,
+        thumb: p.thumbnail ? serverUrls(THUMB_SERVERS, id, p.thumbnail)[0] : null,
+      };
+    }),
+  };
+}
+
 function thumbUrls(id, path) {
   const n = THUMB_SERVERS.length;
   const first = Number(id) % n;
@@ -220,7 +249,7 @@ export default {
     const path = loc.pathname.replace(/\/+$/, "") || "/";
     const page = currentPage(loc);
     let m;
-    if ((m = path.match(/^\/g\/(\d+)\/(\d+)$/))) return { type: "reader", galleryId: m[1], areas: [] };
+    if ((m = path.match(/^\/g\/(\d+)\/(\d+)$/))) return { type: "reader", galleryId: m[1], page: parseInt(m[2], 10), areas: [] };
     if ((m = path.match(/^\/g\/(\d+)$/))) {
       return {
         type: "gallery",
@@ -293,6 +322,16 @@ export default {
     return null;
   },
 
+  reader: {
+    // Four image servers: one that's slow for a page gets swapped for the next.
+    stallMs: 10000,
+    async load(ctx, route) {
+      const url = `${API}/galleries/${route.galleryId}`;
+      const g = embeddedApi(ctx.liveDocument, url) || (await ctx.queue.add(() => api(url), { priority: 95, key: `g:${route.galleryId}` }));
+      return readerFromGallery(g);
+    },
+  },
+
   async fetchInfo(ctx, item) {
     const g = await ctx.queue.add(() => api(`${API}/galleries/${item.id}`), { priority: 60, key: `g:${item.id}` });
     return itemFromGallery(g);
@@ -325,6 +364,15 @@ export default {
     async check(ctx, id) {
       const r = await ctx.queue.add(() => api(`${API}/galleries/${id}/favorite`), { priority: 70, bucket: "favorites", retries: 0 });
       return !!r.favorited;
+    },
+    /** Add (on) or remove a favorite. Returns the new state. */
+    async set(ctx, id, on) {
+      await ctx.queue.add(() => api(`${API}/galleries/${id}/favorite`, { method: on ? "POST" : "DELETE", type: "text" }), {
+        priority: 99,
+        bucket: "favorites",
+        retries: 0,
+      });
+      return on;
     },
     /** Site request -> { id, fav? } when it changes a favorite. */
     watch(url, method) {

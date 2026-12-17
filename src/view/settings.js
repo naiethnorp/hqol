@@ -16,6 +16,10 @@ export const SHORTCUTS = [
   ["next", "Next page"],
   ["view", "Switch between HQoL and the site's view"],
   ["settings", "Settings"],
+  ["readerMode", "Reader: single page / strip"],
+  ["readerFit", "Reader: change fit"],
+  ["readerGrid", "Reader: page grid"],
+  ["readerBack", "Reader: back to the gallery"],
 ];
 
 const KEY_NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space" };
@@ -118,6 +122,12 @@ export function openSettings({ site, ctx, onClose }) {
     field("Large preview on hover", check("hoverPreview")),
     field("Hover delay (ms)", number("hoverDelay", 0, 3000, 50)),
     field("Infinite scroll", check("infiniteScroll"), "Load the next page by itself when you scroll near the end of the list, instead of pressing Load more."),
+
+    h("h3", { text: "Reader" }),
+    field("Mode", select("readerMode", [["single", "Single page"], ["strip", "Strip (scroll)"]])),
+    field("Fit", select("readerFit", [["auto", "Auto (height, or width in strip)"], ["width", "Width"], ["height", "Height"], ["original", "Original size"]])),
+    field("Direction", select("readerDir", [["auto", "As the site says"], ["ltr", "Left to right"], ["rtl", "Right to left"]])),
+    field("Pages to load ahead", number("readerPreload", 0, 200)),
 
     h("h3", { text: "Filtering" }),
     field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),

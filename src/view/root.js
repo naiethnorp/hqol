@@ -8,6 +8,9 @@ const PAGE_CSS = `
 [data-hqol-hidden] { display: none !important; }
 [data-hqol-wide] { max-width: none !important; }
 hqol-root { display: block; }
+/* The HQoL reader covers the window; the site's page under it is hidden. */
+html[data-hqol-reader] { overflow: hidden !important; }
+html[data-hqol-reader] > body { display: none !important; }
 `;
 
 let pageStyle = null;

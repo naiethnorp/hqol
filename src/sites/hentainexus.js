@@ -75,6 +75,71 @@ export function parseGallery(doc) {
   return out;
 }
 
+/**
+ * The reader's page list: the site's reader.min.js decodes the first argument
+ * of initReader() (XOR with the hostname, then an RC4-like stream keyed by its
+ * first 64 bytes) into its `pageData` global. Same steps here.
+ */
+export function decodeReaderData(b64, hostname) {
+  const raw = atob(b64);
+  const n = Math.min(hostname.length, 64);
+  let s = "";
+  for (let i = 0; i < raw.length; i++) s += i < n ? String.fromCharCode(raw.charCodeAt(i) ^ hostname.charCodeAt(i)) : raw[i];
+  const primes = [];
+  const sieve = [];
+  for (let i = 2; primes.length < 16; i++) {
+    if (sieve[i]) continue;
+    primes.push(i);
+    for (let j = i << 1; j <= 256; j += i) sieve[j] = true;
+  }
+  let c = 0;
+  for (let i = 0; i < 64; i++) {
+    c ^= s.charCodeAt(i);
+    for (let b = 0; b < 8; b++) c = c & 1 ? (c >>> 1) ^ 12 : c >>> 1;
+  }
+  const step = primes[c & 7];
+  const S = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 0, j = 0; i < 256; i++) {
+    j = (j + S[i] + s.charCodeAt(i % 64)) % 256;
+    [S[i], S[j]] = [S[j], S[i]];
+  }
+  const out = [];
+  for (let k = 0, i = 0, j = 0, b = 0, a = 0; k + 64 < s.length; k++) {
+    i = (i + step) % 256;
+    j = (b + S[(j + S[i]) % 256]) % 256;
+    b = (b + i + S[i]) % 256;
+    [S[i], S[j]] = [S[j], S[i]];
+    a = S[(j + S[(i + S[(a + b) % 256]) % 256]) % 256];
+    out.push(s.charCodeAt(k + 64) ^ a);
+  }
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(out)));
+}
+
+/** Reader page (live or fetched) -> reader data, or null if it has no initReader call. */
+export function parseReader(doc, id, hostname = "hentainexus.com") {
+  for (const sc of doc.querySelectorAll("script:not([src])")) {
+    const m = sc.textContent.match(/initReader\(\s*"([A-Za-z0-9+/=]+)"\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*\d+\s*,\s*(\{[^}]*\})/);
+    if (!m) continue;
+    const data = decodeReaderData(m[1], hostname);
+    let title = "";
+    let opts = {};
+    try {
+      title = JSON.parse(m[2]).replace(/\s*::\s*HentaiNexus\s*$/, "");
+      opts = JSON.parse(m[3]);
+    } catch {
+      /* keep defaults */
+    }
+    const pages = data
+      .filter((p) => p.image_source || p.image_avif || p.image_fallback)
+      .map((p) => {
+        const urls = [p.image_source, p.image_avif, p.image_fallback].filter(Boolean);
+        return { href: `/read/${id}/${p.url_label}`, label: p.url_label, src: urls[0], alts: urls.slice(1), w: null, h: null, thumb: null };
+      });
+    return { title, gallery: `/view/${id}`, dir: opts.direction === "rtl" ? "rtl" : opts.direction === "ltr" ? "ltr" : null, pages };
+  }
+  return null;
+}
+
 /** "/favorites/page/3" -> { prefix: "/favorites", page: 3 }; null if not a paged list. */
 function pagedList(path) {
   const m = path.match(/^(\/favorites)?(?:\/page\/(\d+))?$/);
@@ -110,7 +175,7 @@ export default {
     const path = loc.pathname.replace(/\/+$/, "") || "/";
     let m;
     if ((m = path.match(/^\/view\/(\d+)$/))) return { type: "gallery", galleryId: m[1], areas: [] };
-    if ((m = path.match(/^\/read\/(\d+)/))) return { type: "reader", galleryId: m[1], areas: [] };
+    if ((m = path.match(/^\/read\/(\d+)(?:\/(\d+))?$/))) return { type: "reader", galleryId: m[1], page: parseInt(m[2] || "1", 10), areas: [] };
     const container = `section.section > .container ${SEL.grid}`;
     const list = pagedList(path === "/" ? "" : path);
     if (list) {
@@ -154,6 +219,15 @@ export default {
     return listUrl(loc, n);
   },
 
+  reader: {
+    async load(ctx, route) {
+      const doc = ctx.liveDocument || (await ctx.queue.add(() => request(`/read/${route.galleryId}`, { type: "doc" }), { priority: 95 }));
+      const r = parseReader(doc, route.galleryId, location.hostname);
+      if (!r?.pages.length) throw new Error("no pages found on the reader page");
+      return r;
+    },
+  },
+
   favorites: {
     available: loggedIn,
     /** Pages through /favorites/page/N (30 per page). */
@@ -179,6 +253,14 @@ export default {
     async check(ctx, id) {
       const doc = await ctx.queue.add(() => request(`/view/${id}`, { type: "doc" }), { priority: 70, key: `g:${id}` });
       return parseGallery(doc).fav;
+    },
+    /** The site's star toggles: post, and post again if it landed on the wrong side. */
+    async set(ctx, id, on) {
+      const star = () =>
+        ctx.queue.add(() => request(`/ajax/star/${id}`, { method: "POST", type: "json" }), { priority: 99, bucket: "favorites", retries: 0 });
+      let r = await star();
+      if (!!r.starred !== on) r = await star();
+      return !!r.starred;
     },
     watch(url, method) {
       const m = url.match(/\/ajax\/star\/(\d+)/);

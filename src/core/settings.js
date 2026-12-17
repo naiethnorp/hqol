@@ -29,7 +29,15 @@ export const DEFAULTS = {
     next: "ArrowRight",
     view: "v",
     settings: "s",
+    readerMode: "m",
+    readerFit: "f",
+    readerGrid: "g",
+    readerBack: "b",
   },
+  readerMode: "single", // single | strip
+  readerFit: "auto", // auto (height for single, width for strip) | width | height | original
+  readerDir: "auto", // auto (the site's) | ltr | rtl
+  readerPreload: 30, // pages loaded ahead
   sort: "default", // default | pages-asc | pages-desc | warn-first | fav-first
   galleryDays: 30, // forget gallery info not seen for this many days
   galleryMax: 20000, // per site; least recently seen go first

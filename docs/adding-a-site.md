@@ -56,6 +56,16 @@ export default {
   pageHref: (loc, n) => `/?page=${n}`,         // for ← / → shortcuts
   favorites: { /* optional: available(), loadAll(ctx, {state,onPage}), check(ctx,id), watch(url,method) */ },
   onPage(ctx, route) { /* optional site extras; return a cleanup function */ },
+
+  // Optional: the HQoL reader on reader routes ({ type: "reader", galleryId, page }).
+  reader: {
+    ready: (doc) => true,                     // false = not the reader yet (a bot check at the same URL)
+    stallMs: 0,                               // > 0: a page URL still loading after this tries its next alt
+    async load(ctx, route) {                  // -> { title, gallery, dir: "ltr"|"rtl"|null,
+      /* ... */                               //      pages: [{ href, src, alts, w, h, thumb }] }
+    },
+  },
+  // favorites.set(ctx, id, on) -> new state: lets the reader's ♥ add and remove favorites.
 };
 ```
 
