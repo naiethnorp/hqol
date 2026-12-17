@@ -14,7 +14,10 @@ export class Tooltip {
     shadow.append(this.el);
     this.timer = null;
     this.item = null;
-    this.onMove = (e) => this.place(e.clientX, e.clientY);
+    this.onMove = (e) => {
+      this.last = [e.clientX, e.clientY];
+      this.place(e.clientX, e.clientY);
+    };
   }
 
   /** Show for `item` after the hover delay. `getInfo` returns { item, cls }. */
@@ -27,6 +30,8 @@ export class Tooltip {
       if (item.tags == null) onNeedInfo?.(item);
       this.render(getInfo);
       this.el.hidden = false;
+      // Placed on mousemove while hidden (size unknown): place again at the real size.
+      if (this.last) this.place(...this.last);
     }, settings.get("hoverDelay"));
   }
 
@@ -42,7 +47,10 @@ export class Tooltip {
 
   /** Re-render if this item is showing (e.g. its tags just arrived). */
   refresh(id) {
-    if (this.getInfo && !this.el.hidden && this.getInfo().item.id === id) this.render(this.getInfo);
+    if (this.getInfo && !this.el.hidden && this.getInfo().item.id === id) {
+      this.render(this.getInfo);
+      if (this.last) this.place(...this.last);
+    }
   }
 
   render(getInfo) {
@@ -50,15 +58,31 @@ export class Tooltip {
     const { item, cls, isMarked } = getInfo();
     clear(this.el);
     // Title on top; cover on the left, details on the right (wide, not tall).
+    // A landscape cover goes on top at the full width instead, or it'd be tiny.
     const preview = settings.get("hoverPreview") && item.thumb;
     this.el.classList.toggle("wide", !!preview);
+    this.el.classList.toggle("landscape", !!preview && isLandscape(item.w, item.h));
     this.el.append(h("div", { class: "t", text: item.title }));
     const side = h("div", { class: "side" });
     this.el.append(
       h(
         "div",
         { class: "cols" },
-        preview ? h("img", { class: "preview", src: item.thumb, srcset: item.srcset || null, alt: "" }) : null,
+        preview
+          ? h("img", {
+              class: "preview",
+              src: item.thumb,
+              srcset: item.srcset || null,
+              alt: "",
+              // Size unknown until it loads (no w/h from the list): check then.
+              onload: (e) => {
+                const land = isLandscape(e.target.naturalWidth, e.target.naturalHeight);
+                if (land === this.el.classList.contains("landscape")) return;
+                this.el.classList.toggle("landscape", land);
+                if (this.last) this.place(...this.last);
+              },
+            })
+          : null,
         side,
       ),
     );
@@ -120,6 +144,10 @@ export class Tooltip {
     el.style.left = `${Math.max(8, left)}px`;
     el.style.top = `${Math.max(8, top)}px`;
   }
+}
+
+function isLandscape(w, h) {
+  return w > 0 && h > 0 && w > h * 1.1;
 }
 
 function rank(ns) {
