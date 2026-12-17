@@ -146,7 +146,8 @@ export default {
     const list = (extra = {}) => ({
       type: "list",
       ...extra,
-      areas: [{ key: "main", kind: "grid", container: findGrid, hide: ['nav[aria-label^="Pages"]'], paginate: true, page }],
+      // widen: the page sits in a 1440px main column; let our grid use the page width.
+      areas: [{ key: "main", kind: "grid", container: findGrid, hide: ['nav[aria-label^="Pages"]'], paginate: true, widen: true, page }],
     });
     if (path === "/browse" || path === "/popular") return list();
     if (path === "/library") return list({ favoritesPage: true });
@@ -164,6 +165,7 @@ export default {
           container: (d) => a.scope(d),
           sectionOpts: { scope: a.scope },
           paginate: false,
+          widen: true,
           page: 1,
         })),
       };

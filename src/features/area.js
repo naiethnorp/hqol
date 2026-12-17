@@ -9,7 +9,7 @@ import { log } from "../core/log.js";
 import { toast } from "../view/toast.js";
 
 const HIDDEN = "data-hqol-hidden";
-const WIDE = "data-hqol-wide"; // our host's parent, its max-width lifted (area.widen)
+const WIDE = "data-hqol-wide"; // an ancestor of our host whose max-width we lifted (area.widen)
 
 export class AreaController {
   constructor(ctx, route, area, { primary, restore }) {
@@ -24,6 +24,7 @@ export class AreaController {
     this.infoTotal = 0;
     this.infoDone = 0;
     this.hiddenEls = new Set();
+    this.wideEls = new Set();
     this.dead = false;
   }
 
@@ -80,12 +81,21 @@ export class AreaController {
     const host = this.view.host;
     if (host.nextElementSibling !== container) container.before(host);
     this.hide(container);
-    if (this.area.widen && host.parentElement && host.parentElement !== this.wideEl) {
-      this.wideEl?.removeAttribute(WIDE);
-      this.wideEl = host.parentElement;
-      this.wideEl.setAttribute(WIDE, "");
-    }
+    if (this.area.widen) this.widen(host);
     for (const sel of this.area.hide || []) document.querySelectorAll(sel).forEach((el) => this.hide(el));
+  }
+
+  /** Lift max-width on the site's wrappers around our host, so the grid can use the page width. */
+  widen(host) {
+    const want = new Set();
+    for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+      const max = getComputedStyle(el).maxWidth;
+      // Fixed caps only (1200px, 90rem, ...): a percentage cap follows its parent anyway.
+      if (el.hasAttribute(WIDE) || (max !== "none" && !max.endsWith("%"))) want.add(el);
+    }
+    for (const el of this.wideEls) if (!want.has(el)) el.removeAttribute(WIDE);
+    for (const el of want) el.setAttribute(WIDE, "");
+    this.wideEls = want;
   }
 
   hide(el) {
@@ -99,8 +109,8 @@ export class AreaController {
     this.unsubs?.forEach((u) => u());
     for (const el of this.hiddenEls) el.removeAttribute(HIDDEN);
     this.hiddenEls.clear();
-    this.wideEl?.removeAttribute(WIDE);
-    this.wideEl = null;
+    for (const el of this.wideEls) el.removeAttribute(WIDE);
+    this.wideEls.clear();
     this.view?.destroy();
   }
 
