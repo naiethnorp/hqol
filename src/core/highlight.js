@@ -19,7 +19,7 @@ export const NTR_ICON =
   "data:image/svg+xml," +
   encodeURIComponent(
     [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">`,
       `<mask id="moon">`,
       `<rect width="64" height="64" fill="#fff"/>`,
       `<circle cx="38" cy="25" r="24.5" fill="#000"/>`,
@@ -42,7 +42,7 @@ export const NTR_ICON =
 /** Default highlight tags, all on. An empty code shows the tag name itself. */
 export function defaultHighlights(extra = []) {
   return [
-    { name: "netorare", code: NTR_ICON },
+    { name: "netorare", code: NTR_ICON, color: "#e5484d" }, // white icon: needs a colored chip
     ...extra,
     { name: "rape", code: "" },
     { name: "blackmail", code: "" },

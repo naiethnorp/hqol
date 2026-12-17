@@ -385,7 +385,7 @@ export class AreaView {
   onAdd(items) {
     const frag = document.createDocumentFragment();
     for (const it of items) {
-      const card = createCard(it, { onRetry: (x) => this.actions.retry(x) });
+      const card = createCard(it, { onRetry: (x) => this.actions.retry(x), onInfo: (x) => this.openSheet(x.id) });
       card.update(it, this.filter.classify(it));
       this.cards.set(it.id, card);
       frag.append(card.el);
@@ -533,7 +533,17 @@ export class AreaView {
     }
   }
 
+  /** Touch screens: the info button shows the tooltip's content as a bottom sheet. */
+  openSheet(id) {
+    this.tooltip.sheet(
+      () => this.info(this.store.items.get(id) || { id, title: "", tags: [] }),
+      (it) => this.actions.needInfo(it, 100),
+    );
+  }
+
   onHover(e) {
+    // No real hover on touch screens: a tap's emulated mouseover would open it.
+    if (NO_HOVER()) return;
     const card = e.target.closest?.(".card");
     if (!card || card === this.hoverCard) return;
     if (this.hoverCard) this.tooltip.leave(this.hoverCard);
@@ -553,6 +563,8 @@ export class AreaView {
     if (this.hoverCard === card) this.hoverCard = null;
   }
 }
+
+const NO_HOVER = () => matchMedia("(hover: none)").matches;
 
 function plainCount(counts, name) {
   let n = 0;

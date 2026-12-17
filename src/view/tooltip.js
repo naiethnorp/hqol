@@ -10,8 +10,18 @@ const NS_ORDER = ["artist", "group", "circle", "parody", "character", "magazine"
 
 export class Tooltip {
   constructor(shadow) {
+    // Backdrop behind the bottom sheet (touch screens): a tap on it closes the sheet.
+    this.back = h("div", { class: "sheet-back", hidden: true, onclick: () => this.closeSheet() });
     this.el = h("div", { class: "tip", hidden: true });
-    shadow.append(this.el);
+    shadow.append(this.back, this.el);
+    this.onKey = (e) => e.key === "Escape" && this.closeSheet();
+    // Swipe down on the sheet (when scrolled to the top) closes it.
+    let startY = null;
+    this.el.addEventListener("touchstart", (e) => (startY = this.el.scrollTop <= 0 ? e.touches[0].clientY : null), { passive: true });
+    this.el.addEventListener("touchend", (e) => {
+      if (startY != null && e.changedTouches[0].clientY - startY > 60) this.closeSheet();
+      startY = null;
+    });
     this.timer = null;
     this.item = null;
     this.onMove = (e) => {
@@ -20,8 +30,36 @@ export class Tooltip {
     };
   }
 
+  get isSheet() {
+    return this.el.classList.contains("sheet");
+  }
+
+  /** Show `getInfo()`'s item as a bottom sheet (touch screens). */
+  sheet(getInfo, onNeedInfo) {
+    clearTimeout(this.timer);
+    const { item } = getInfo();
+    if (item.tags == null) onNeedInfo?.(item);
+    this.el.classList.add("sheet");
+    this.el.style.left = this.el.style.top = "";
+    this.render(getInfo);
+    this.el.hidden = false;
+    this.back.hidden = false;
+    this.el.scrollTop = 0;
+    document.addEventListener("keydown", this.onKey);
+  }
+
+  closeSheet() {
+    if (!this.isSheet) return;
+    this.el.classList.remove("sheet");
+    this.el.hidden = true;
+    this.back.hidden = true;
+    this.getInfo = null;
+    document.removeEventListener("keydown", this.onKey);
+  }
+
   /** Show for `item` after the hover delay. `getInfo` returns { item, cls }. */
   hover(cardEl, getInfo, onNeedInfo) {
+    if (this.isSheet) return;
     clearTimeout(this.timer);
     this.card = cardEl;
     cardEl.addEventListener("mousemove", this.onMove);
@@ -37,6 +75,7 @@ export class Tooltip {
 
   leave(cardEl) {
     clearTimeout(this.timer);
+    if (this.isSheet) return;
     cardEl.removeEventListener("mousemove", this.onMove);
     if (this.card === cardEl) {
       this.el.hidden = true;
@@ -134,6 +173,7 @@ export class Tooltip {
 
   place(x, y) {
     const el = this.el;
+    if (this.isSheet) return;
     const pad = 14;
     const w = el.offsetWidth || (el.classList.contains("wide") ? 600 : 340);
     const hgt = el.offsetHeight || 200;

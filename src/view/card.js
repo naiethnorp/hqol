@@ -8,10 +8,25 @@ import { settings, cardSizeNow } from "../core/settings.js";
 
 const SIZES_PX = { s: 200, m: 260, l: 340 };
 
-export function createCard(item, { onRetry } = {}) {
+export function createCard(item, { onRetry, onInfo } = {}) {
   const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
   const tl = h("div", { class: "ov tl" });
-  const tr = h("div", { class: "ov tr" });
+  // Top right: the ♥, then the info button (touch screens only, see styles: no hover there).
+  const heartSlot = h("span", { class: "heart-slot" });
+  const info = h("button", {
+    class: "info",
+    type: "button",
+    text: "i",
+    title: "Tags and details",
+    "aria-label": "Tags and details",
+    onclick: (e) => {
+      // Inside the card's link: don't open the gallery.
+      e.preventDefault();
+      e.stopPropagation();
+      onInfo?.(current);
+    },
+  });
+  const tr = h("div", { class: "ov tr" }, heartSlot, info);
   const bl = h("div", { class: "ov bl" });
   const br = h("div", { class: "ov br" });
   const state = h("div", { class: "state", hidden: true });
@@ -55,8 +70,8 @@ export function createCard(item, { onRetry } = {}) {
     }
     for (const name of cls.picked) tl.append(h("span", { class: "chip code", text: name }));
 
-    clear(tr);
-    if (it.fav) tr.append(h("span", { class: "heart", text: "♥", title: "In your favorites" }));
+    clear(heartSlot);
+    if (it.fav) heartSlot.append(h("span", { class: "heart", text: "♥", title: "In your favorites" }));
 
     clear(bl);
     if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));

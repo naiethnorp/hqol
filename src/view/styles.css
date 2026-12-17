@@ -243,7 +243,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .card.dim { opacity: 0.35; }
 
 .thumb { position: relative; aspect-ratio: 7 / 10; background: var(--bg-3); overflow: hidden; }
-.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .ov { position: absolute; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
 .ov.tl { top: 6px; left: 6px; right: 40px; }
@@ -277,6 +277,18 @@ label.check input { accent-color: var(--accent); margin: 0; }
   font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", var(--font);
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
+/* Info button: touch screens only (no hover to show the tooltip there). */
+.card .info { display: none; }
+@media (hover: none) {
+  .card .info {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6); color: #fff;
+    font: italic 700 15px/1 Georgia, serif;
+    pointer-events: auto;
+  }
+}
+.ov.tr { align-items: center; }
 .heart { color: #ff4d6d; font-size: 20px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 
 .card .title {
@@ -340,6 +352,20 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tip .ns-row:first-child { margin-top: 0; }
 .tip.landscape .cols { flex-direction: column; }
 .tip.landscape .preview { flex: none; width: auto; max-width: 100%; height: auto; max-height: 200px; object-position: left; }
+/* Bottom sheet (touch screens): the tooltip's content, full width, scrollable. */
+.sheet-back { position: fixed; inset: 0; z-index: 2147482999; background: rgba(0, 0, 0, 0.45); }
+.sheet-back[hidden] { display: none; }
+.tip.sheet {
+  left: 0 !important; right: 0; top: auto !important; bottom: 0;
+  width: auto; max-width: none; max-height: 70vh; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 14px 14px 0 0;
+  padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+}
+.tip.sheet::before { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 10px; border-radius: 2px; background: var(--fg-3); }
+.tip.sheet .cols { flex-direction: row; }
+.tip.sheet .preview { flex: 0 0 auto; width: auto; max-width: 40%; max-height: 160px; }
+.tip.sheet.landscape .cols { flex-direction: column; }
+.tip.sheet.landscape .preview { max-width: 100%; max-height: 160px; }
 @media (max-width: 640px) {
   .tip .cols { flex-direction: column; }
   .tip .preview { width: 100%; flex-basis: auto; }
