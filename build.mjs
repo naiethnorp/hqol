@@ -26,7 +26,9 @@ function header({ dev = false } = {}) {
   const lines = [
     ["@name", dev ? "HQoL (dev)" : "HQoL"],
     ["@namespace", "https://greasyfork.org/users/801832"],
-    ["@version", dev ? `${pkg.version}-dev` : pkg.version],
+    // The dev stub shows the package version (e.g. 1.0.3, or 1.0.4-rc.1 while
+    // working towards a release); HQOL_DEV_VERSION overrides it.
+    ["@version", dev ? process.env.HQOL_DEV_VERSION || pkg.version : pkg.version],
     ["@description", "Your QoL H Tools"],
     ["@author", "Naieth"],
     ["@license", "AGPL-3.0-or-later"],
