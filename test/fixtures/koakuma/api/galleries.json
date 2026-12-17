@@ -1,0 +1,160 @@
+{
+ "jsonapi": {
+  "version": "1.1"
+ },
+ "data": [
+  {
+   "type": "galleries",
+   "id": "53416",
+   "attributes": {
+    "title": "[Shiwasu no Okina] They'll Make a Man Out of You",
+    "url": "/g/53416",
+    "cover": {
+     "url": "https://s2.ibarakasen.org/data/thumbnails/28/eb/28eb8a7c52123ba5cb8f9f6fbc710ea18dfaf2b6692871ec577726154dd86c15-5d87fc29f08b6b48.webp",
+     "srcset": "https://s2.ibarakasen.org/data/thumbnails/a7/19/a719b8ed85e2ea3e7c322e8b82bb160c0ea482e4d6f8d492404b8cbf17619652-9063cc46d4f31ce6.webp 89w, https://s2.ibarakasen.org/data/thumbnails/66/82/6682f8bca362876691997cf307b73e90aca1100605a42af9d5b8ab320d7b5969-1fafeacc9ded21c9.webp 179w, https://s2.ibarakasen.org/data/thumbnails/28/eb/28eb8a7c52123ba5cb8f9f6fbc710ea18dfaf2b6692871ec577726154dd86c15-5d87fc29f08b6b48.webp 358w",
+     "width": 366,
+     "height": 512
+    },
+    "category": {
+     "slug": "doujinshi",
+     "name": "Doujinshi",
+     "url": "/categories/doujinshi"
+    },
+    "partition": {
+     "slug": "koharu",
+     "name": "Koharu"
+    },
+    "language": {
+     "code": "gb",
+     "name": "English"
+    },
+    "pages": 52,
+    "expunged": false,
+    "published_at": "2026-12-16T23:37:46Z"
+   },
+   "relationships": {
+    "tags": {
+     "data": []
+    }
+   },
+   "links": {
+    "self": "/api/v1/galleries/53416"
+   },
+   "meta": {
+    "me": {
+     "reading_place": null,
+     "rating": null,
+     "favorited": false,
+     "dimmed": false
+    }
+   }
+  },
+  {
+   "type": "galleries",
+   "id": "53413",
+   "attributes": {
+    "title": "[Mado Guchimoto] Tokyo Interstellar Immigration Volume 3",
+    "url": "/g/53413",
+    "cover": {
+     "url": "https://s1.ibarakasen.org/data/thumbnails/d5/a0/d5a0b395711a89b71d2bd7071293edcf08131edc35de2eba3f61f5539b42a16e-6145d371f32d6297.webp",
+     "srcset": "https://s1.ibarakasen.org/data/thumbnails/9c/f0/9cf09c7413eb20caa7b2c8c0fcf0c7f81962aa9f12639cda89e32bc1038c2748-05e7ff4e6455b70a.webp 89w, https://s1.ibarakasen.org/data/thumbnails/5d/2d/5d2d20dd99f95332e4c4a97ce5789390e00f1499f49758fd45631015c7d75eb0-36cb873a67fc9159.webp 179w, https://s1.ibarakasen.org/data/thumbnails/d5/a0/d5a0b395711a89b71d2bd7071293edcf08131edc35de2eba3f61f5539b42a16e-6145d371f32d6297.webp 358w",
+     "width": 366,
+     "height": 512
+    },
+    "category": {
+     "slug": "doujinshi",
+     "name": "Doujinshi",
+     "url": "/categories/doujinshi"
+    },
+    "partition": {
+     "slug": "koharu",
+     "name": "Koharu"
+    },
+    "language": {
+     "code": "gb",
+     "name": "English"
+    },
+    "pages": 26,
+    "expunged": false,
+    "published_at": "2026-12-16T23:36:54Z"
+   },
+   "relationships": {
+    "tags": {
+     "data": []
+    }
+   },
+   "links": {
+    "self": "/api/v1/galleries/53413"
+   },
+   "meta": {
+    "me": {
+     "reading_place": null,
+     "rating": null,
+     "favorited": false,
+     "dimmed": false
+    }
+   }
+  },
+  {
+   "type": "galleries",
+   "id": "53412",
+   "attributes": {
+    "title": "[Jun] Aizome",
+    "url": "/g/53412",
+    "cover": {
+     "url": "https://s2.ibarakasen.org/data/thumbnails/18/a1/18a101ae4fd6ef56748dfe4188e799f692a232681a1ac616b4a509381722898c-c5372d93ada48f79.webp",
+     "srcset": "https://s2.ibarakasen.org/data/thumbnails/f2/6d/f26d91bb297287a4113baa4800adf54307a0a00100a740f4c41d7ac564eca6ce-fffbe19cfe74eeee.webp 89w, https://s2.ibarakasen.org/data/thumbnails/d4/c6/d4c6b485fbeafe9c17707c1132a97076e2abdd7bfcea50a87a2e78628ded97b3-35241e3f63345578.webp 179w, https://s2.ibarakasen.org/data/thumbnails/18/a1/18a101ae4fd6ef56748dfe4188e799f692a232681a1ac616b4a509381722898c-c5372d93ada48f79.webp 358w",
+     "width": 366,
+     "height": 512
+    },
+    "category": {
+     "slug": "doujinshi",
+     "name": "Doujinshi",
+     "url": "/categories/doujinshi"
+    },
+    "partition": {
+     "slug": "koharu",
+     "name": "Koharu"
+    },
+    "language": {
+     "code": "gb",
+     "name": "English"
+    },
+    "pages": 30,
+    "expunged": false,
+    "published_at": "2026-12-16T23:36:43Z"
+   },
+   "relationships": {
+    "tags": {
+     "data": []
+    }
+   },
+   "links": {
+    "self": "/api/v1/galleries/53412"
+   },
+   "meta": {
+    "me": {
+     "reading_place": null,
+     "rating": null,
+     "favorited": false,
+     "dimmed": false
+    }
+   }
+  }
+ ],
+ "included": [],
+ "meta": {
+  "page": {
+   "number": 50,
+   "size": 3,
+   "total": 54127
+  }
+ },
+ "links": {
+  "first": "/api/v1/galleries?include=tags&page[number]=1&page[size]=3",
+  "last": "/api/v1/galleries?include=tags&page[number]=18043&page[size]=3",
+  "next": "/api/v1/galleries?include=tags&page[number]=51&page[size]=3",
+  "prev": "/api/v1/galleries?include=tags&page[number]=49&page[size]=3",
+  "self": "/api/v1/galleries?page[size]=3&page[number]=50&include=tags"
+ }
+}

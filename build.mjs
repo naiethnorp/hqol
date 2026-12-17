@@ -1,0 +1,88 @@
+// Builds dist/hqol.user.js (release) and dist/hqol.dev.user.js (dev loader stub).
+// Usage: node build.mjs [--watch]
+import * as esbuild from "esbuild";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { sites } from "./src/sites/index.js";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const watch = process.argv.includes("--watch");
+const outFile = join(root, "dist/hqol.user.js");
+const devFile = join(root, "dist/hqol.dev.user.js");
+
+const GRANTS = [
+  "GM_xmlhttpRequest",
+  "GM_getValue",
+  "GM_setValue",
+  "GM_deleteValue",
+  "GM_registerMenuCommand",
+  "GM_setClipboard",
+  "GM_addValueChangeListener",
+];
+
+function header({ dev = false } = {}) {
+  const lines = [
+    ["@name", dev ? "HQoL (dev)" : "HQoL"],
+    ["@namespace", "https://greasyfork.org/users/801832"],
+    ["@version", dev ? `${pkg.version}-dev` : pkg.version],
+    ["@description", "Your QoL H Tools"],
+    ["@author", "Naieth"],
+    ["@license", "AGPL-3.0-or-later"],
+    ["@icon", "https://i.imgur.com/1lihxY2.png"],
+    ...sites.flatMap((s) => s.meta.matches.map((m) => ["@match", m])),
+    ...sites.flatMap((s) => s.meta.connect.map((c) => ["@connect", c])),
+    ...GRANTS.map((g) => ["@grant", g]),
+    ["@run-at", "document-start"],
+    // Not in iframes: the bot-check solver frames the site, and a second copy would mount and fetch in there.
+    ["@noframes", ""],
+  ];
+  if (dev) lines.push(["@require", `file://${outFile}`]);
+  const w = Math.max(...lines.map(([k]) => k.length)) + 1;
+  return [
+    "// ==UserScript==",
+    ...lines.map(([k, v]) => (v ? `// ${k.padEnd(w)}${v}` : `// ${k}`)),
+    "// ==/UserScript==",
+    "",
+  ].join("\n");
+}
+
+const writeDevStub = {
+  name: "hqol-dev-stub",
+  setup(build) {
+    build.onEnd((r) => {
+      if (r.errors.length) return;
+      writeFileSync(devFile, header({ dev: true }));
+      console.log(`[hqol] built ${new Date().toLocaleTimeString()}`);
+    });
+  },
+};
+
+mkdirSync(join(root, "dist"), { recursive: true });
+
+const options = {
+  entryPoints: [join(root, "src/main.js")],
+  outfile: outFile,
+  bundle: true,
+  format: "iife",
+  target: "es2020",
+  charset: "utf8",
+  legalComments: "none",
+  loader: { ".css": "text" },
+  define: {
+    __HQOL_VERSION__: JSON.stringify(pkg.version),
+    __HQOL_BUILD__: JSON.stringify(new Date().toISOString()),
+  },
+  banner: { js: header() },
+  plugins: [writeDevStub],
+  logLevel: "warning",
+};
+
+if (watch) {
+  const ctx = await esbuild.context(options);
+  await ctx.watch();
+  console.log("[hqol] watching src/ ...");
+} else {
+  await esbuild.build(options);
+}

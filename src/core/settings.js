@@ -1,0 +1,135 @@
+// User settings, stored with GM_setValue (shared across tabs).
+// Global values plus a per-site section: settings.sites[siteId].
+
+import { gmGet, gmSet, gmListen } from "./env.js";
+import { Emitter } from "./events.js";
+
+const KEY = "settings";
+const SETTINGS_VERSION = 1;
+
+export const DEFAULTS = {
+  version: SETTINGS_VERSION,
+  enabled: true, // use the HQoL view (false = site's own view)
+  mode: "highlight", // highlight | only | hide
+  cardSize: "m", // s | m | l
+  theme: "auto", // auto | dark | light
+  showTitle: true,
+  hoverPreview: true,
+  hoverDelay: 350,
+  infiniteScroll: false,
+  autoRemove: false,
+  panelOpen: false,
+  shortcuts: true,
+  keys: {
+    highlight: "h",
+    only: "o",
+    hide: "x",
+    panel: "t",
+    load: "l",
+    remove: "r",
+    prev: "ArrowLeft",
+    next: "ArrowRight",
+    view: "v",
+    settings: "s",
+  },
+  sort: "default", // default | pages-asc | pages-desc | warn-first | fav-first
+  galleryDays: 30, // forget gallery info not seen for this many days
+  galleryMax: 20000, // per site; least recently seen go first
+  queueDelay: 0, // extra ms between requests (added to the site default)
+  debug: false,
+  sites: {},
+};
+
+export const SITE_DEFAULTS = {
+  warningTags: null, // null = use the adapter's defaults; else [{name, code}]
+  marked: null, // null = warning tags; else [tagKey]
+  seenHighlights: null, // highlight tag names when `marked` was saved: newer ones start ticked
+  languages: [], // [] = all
+};
+
+function merge(base, over) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over || {})) {
+    if (v && typeof v === "object" && !Array.isArray(v) && base[k] && typeof base[k] === "object") out[k] = merge(base[k], v);
+    else if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Stored settings over the defaults. Settings that no longer exist (e.g.
+ * cacheDays, replaced by galleryDays) are dropped, and leave storage at the
+ * next save.
+ */
+export function fromStored(stored) {
+  const data = merge(DEFAULTS, stored || {});
+  for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
+  return data;
+}
+
+class Settings extends Emitter {
+  constructor() {
+    super();
+    this.data = this._load();
+    // Another tab saved: take its values and tell this tab what changed.
+    gmListen(KEY, (value, remote) => {
+      if (!remote) return;
+      const before = this.data;
+      this.data = fromStored(value);
+      for (const k of Object.keys(this.data)) {
+        if (JSON.stringify(before[k]) !== JSON.stringify(this.data[k])) this.emit("change", { key: k, value: this.data[k], remote: true });
+      }
+    });
+  }
+
+  _load() {
+    return fromStored(gmGet(KEY, {}));
+  }
+
+  get(k) {
+    return this.data[k];
+  }
+
+  // Writes re-read the stored settings first, so a tab never saves a stale copy
+  // over changes made in another tab.
+  set(k, v) {
+    this.data = this._load();
+    this.data[k] = v;
+    this.save();
+    this.emit("change", { key: k, value: v });
+  }
+
+  site(id) {
+    return merge(SITE_DEFAULTS, this.data.sites[id]);
+  }
+
+  setSite(id, k, v) {
+    this.data = this._load();
+    this.data.sites[id] = { ...this.data.sites[id], [k]: v };
+    this.save();
+    this.emit("change", { key: `sites.${id}.${k}`, value: v });
+  }
+
+  save() {
+    gmSet(KEY, this.data);
+  }
+
+  reset() {
+    this.data = merge(DEFAULTS, {});
+    this.save();
+    this.emit("change", { key: "*" });
+  }
+
+  export() {
+    return JSON.stringify(this.data, null, 2);
+  }
+
+  import(json) {
+    const parsed = JSON.parse(json);
+    this.data = fromStored(parsed);
+    this.save();
+    this.emit("change", { key: "*" });
+  }
+}
+
+export const settings = new Settings();

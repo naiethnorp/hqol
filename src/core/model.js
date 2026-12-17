@@ -1,0 +1,107 @@
+// Gallery model shared by every site.
+//
+// Item: {
+//   id, url, title, thumb, srcset?, w?, h?,
+//   pages?: number, language?: "en"|"ja"|"zh"|... , category?: string,
+//   tags: Tag[] | null   (null = not known yet),
+//   fav: boolean | null,
+//   favorites?: number, date?: string,
+//   status: "idle" | "loading" | "ok" | "error", error?: string
+// }
+// Tag: { ns: string, name: string }   ns "tag" = plain tag
+
+/** Namespaces that count as "plain" tags for warning-tag matching. */
+export const PLAIN_NS = new Set(["", "tag", "tags", "female", "male", "mixed", "other", "misc"]);
+
+export function tagKey(t) {
+  return !t.ns || t.ns === "tag" ? t.name : `${t.ns}:${t.name}`;
+}
+
+export function normName(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function makeTag(ns, name) {
+  return { ns: normName(ns) || "tag", name: normName(name) };
+}
+
+/** Warning tags whose name appears among the item's plain tags. */
+export function warningsOf(item, warningTags) {
+  if (!item.tags) return [];
+  const names = new Set(item.tags.filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
+  return warningTags.filter((w) => names.has(normName(w.name)));
+}
+
+
+export const LANGUAGES = {
+  en: "English",
+  ja: "Japanese",
+  zh: "Chinese",
+  ko: "Korean",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+  pt: "Portuguese",
+  ru: "Russian",
+  vi: "Vietnamese",
+  th: "Thai",
+  id: "Indonesian",
+  zxx: "No text",
+  other: "Other",
+};
+
+/** Language -> country for its flag (none for zxx / other). */
+export const LANG_COUNTRY = {
+  en: "GB",
+  ja: "JP",
+  zh: "CN",
+  ko: "KR",
+  es: "ES",
+  fr: "FR",
+  de: "DE",
+  pt: "BR",
+  ru: "RU",
+  vi: "VN",
+  th: "TH",
+  id: "ID",
+};
+
+/** Flag emoji for a language code, or null. */
+export function flagOf(lang) {
+  const cc = LANG_COUNTRY[lang];
+  return cc ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : null;
+}
+
+const LANG_ALIASES = {
+  english: "en",
+  gb: "en",
+  us: "en",
+  japanese: "ja",
+  jp: "ja",
+  chinese: "zh",
+  cn: "zh",
+  korean: "ko",
+  kr: "ko",
+  spanish: "es",
+  french: "fr",
+  german: "de",
+  portuguese: "pt",
+  russian: "ru",
+  vietnamese: "vi",
+  thai: "th",
+  indonesian: "id",
+  "no text": "zxx",
+  speechless: "zxx",
+};
+
+export function normLang(v) {
+  const s = normName(v);
+  if (!s) return null;
+  if (LANG_ALIASES[s]) return LANG_ALIASES[s];
+  if (LANGUAGES[s]) return s;
+  return "other";
+}

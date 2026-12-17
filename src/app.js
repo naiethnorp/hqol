@@ -1,0 +1,214 @@
+// App: wires the active site to the core, the router and the features.
+
+import { installHooks } from "./core/hooks.js";
+import { setChallengeCheck, Queue } from "./core/request.js";
+import { Cache } from "./core/storage.js";
+import { GalleryDB } from "./core/gallerydb.js";
+import { settings } from "./core/settings.js";
+import { Emitter } from "./core/events.js";
+import { FilterState } from "./core/store.js";
+import { activeList, cleanList } from "./core/highlight.js";
+import { readView, writeView, linkWithView } from "./core/viewstate.js";
+import { domReady, h } from "./core/dom.js";
+import { gmMenu, gmClipboard, pageWindow } from "./core/env.js";
+import { log, setDebug } from "./core/log.js";
+import { ensurePageStyle, createRoot } from "./view/root.js";
+import { openSettings } from "./view/settings.js";
+import { toast } from "./view/toast.js";
+import { AreaController } from "./features/area.js";
+import { initFavorites } from "./features/favorites.js";
+import { onGalleryPage } from "./features/gallery.js";
+import { initShortcuts } from "./features/shortcuts.js";
+
+const ROUTE_POLL_MS = 400;
+
+export function start(site, { version, build }) {
+  // Must run before the site's scripts: hooks see the site's requests.
+  installHooks();
+  setChallengeCheck((text) => !!site.isChallenge?.(text));
+  setDebug(settings.get("debug"));
+
+  const app = {
+    site,
+    version,
+    build,
+    cache: new Cache(site.id),
+    galleries: new GalleryDB(site.id),
+    queue: new Queue({ ...site.queue, delay: (site.queue?.delay ?? 300) + (settings.get("queueDelay") || 0) }),
+    events: new Emitter(),
+    favIds: null,
+    page: null,
+    filter: null,
+    get location() {
+      return location;
+    },
+  };
+  app.ctx = app; // adapters receive `ctx` = app
+  addEventListener("pagehide", () => app.galleries.flush());
+  if (site.solveChallenge) {
+    app.queue.onChallenge = (url) => {
+      toast("Passing the site's bot check…", { ms: 2500 });
+      return site.solveChallenge(url);
+    };
+  }
+  bind(app);
+  initFavorites(app);
+
+  app.openSettings = () => openSettings({ site, ctx: app, onClose: () => app.remount() });
+  app.toggleView = () => {
+    settings.set("enabled", !settings.get("enabled"));
+    app.remount();
+  };
+  app.viewState = () => {
+    const main = app.page?.primary;
+    if (!main || !app.filter) return null;
+    const f = app.filter.toJSON();
+    const state = { m: f.mode, t: f.marked, l: f.languages };
+    if (main.store.pageLoaded > main.store.pageFirst) state.p = main.store.pageLoaded;
+    return state;
+  };
+  app.saveView = () => {
+    const state = app.viewState();
+    if (!state) return;
+    const f = app.filter.toJSON();
+    writeView(state);
+    settings.setSite(site.id, "marked", f.marked);
+    settings.setSite(site.id, "seenHighlights", app.filter.warningTags.map((w) => w.name));
+    settings.setSite(site.id, "languages", f.languages);
+  };
+  app.fallback = (msg) => {
+    toast(`HQoL: ${msg} Showing the site's view.`, { bad: true, ms: 6000 });
+    app.unmount();
+    showFloatingToggle(app);
+  };
+
+  gmMenu("HQoL settings", () => app.openSettings());
+  gmMenu("HQoL: switch view", () => app.toggleView());
+  gmMenu("HQoL: copy link with current view", async () => {
+    const url = linkWithView(app.viewState());
+    if (await gmClipboard(url)) toast("Link copied: bookmark it to come back to this view");
+    else prompt("Copy this link:", url);
+  });
+  settings.on("change", ({ key }) => {
+    if (key === "debug" || key === "*") setDebug(settings.get("debug"));
+    if (key === "queueDelay") app.queue.delay = (site.queue?.delay ?? 300) + settings.get("queueDelay");
+  });
+
+  window.hqol = app;
+  // In debug mode, also expose to the page console (Tampermonkey runs us in a sandbox).
+  try {
+    if (settings.get("debug") || localStorage.getItem("hqol:debug") === "1") pageWindow.hqol = app;
+  } catch {
+    /* ignore */
+  }
+
+  domReady().then(() => {
+    ensurePageStyle();
+    initShortcuts(app);
+    // The first mount can read the page that's already loaded; after an SPA
+    // route change the DOM may be stale, so adapters fetch instead.
+    app.liveDocument = document;
+    app.remount();
+    watchRoutes(app);
+    setTimeout(() => {
+      app.cache.prune();
+      app.galleries.prune({ days: settings.get("galleryDays"), max: settings.get("galleryMax") });
+      // Not on the favorites page itself: the site needs that rate limit there.
+      if (!app.page?.route.favoritesPage) app.loadFavorites?.();
+    }, 4000);
+  });
+  return app;
+}
+
+function routeKey() {
+  return location.pathname + location.search;
+}
+
+function watchRoutes(app) {
+  let last = routeKey();
+  const check = () => {
+    const k = routeKey();
+    if (k === last) return;
+    last = k;
+    app.liveDocument = null;
+    log.debug("route change", k);
+    app.remount();
+  };
+  setInterval(check, ROUTE_POLL_MS);
+  window.addEventListener("popstate", () => setTimeout(check, 0));
+}
+
+function unmount(app) {
+  app.queue.clear();
+  app.page?.controllers.forEach((c) => c.destroy());
+  app.page?.cleanup?.();
+  app.page = null;
+  app.floating?.remove();
+  app.floating = null;
+}
+
+function remount(app) {
+  unmount(app);
+  ensurePageStyle();
+  const { site } = app;
+  const route = site.route(location);
+  log.debug("route", route.type, route);
+  const restore = readView();
+  const siteCfg = settings.site(site.id);
+  const allHighlight = cleanList(siteCfg.warningTags || site.warningTags);
+  const warningTags = activeList(allHighlight);
+  // Highlight tags that are turned off aren't ticked, even from a saved view;
+  // ones added since the ticks were saved start ticked.
+  const off = new Set(allHighlight.filter((w) => !w.enabled).map((w) => w.name));
+  const seen = new Set(siteCfg.seenHighlights || []);
+  const fresh = warningTags.map((w) => w.name).filter((n) => !seen.has(n));
+  const marked = restore?.t || siteCfg.marked || [];
+  app.filter = new FilterState({
+    mode: restore?.m || settings.get("mode"),
+    marked: [...new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
+    languages: restore?.l || siteCfg.languages || [],
+    warningTags,
+  });
+  const page = { route, controllers: [], primary: null };
+  app.page = page;
+
+  if (route.type === "gallery") onGalleryPage(app, route);
+  page.cleanup = site.onPage?.(app, route) || null;
+
+  if (!route.areas.length) return;
+  if (!settings.get("enabled")) {
+    showFloatingToggle(app);
+    return;
+  }
+  const primaryKey = (route.areas.find((a) => a.key === "main") || route.areas[0]).key;
+  for (const area of route.areas) {
+    const isPrimary = area.key === primaryKey;
+    const c = new AreaController(app, route, area, { primary: isPrimary, restore: isPrimary ? restore : null });
+    page.controllers.push(c);
+    if (isPrimary) page.primary = c;
+    c.mount().then((ok) => {
+      if (!ok && app.page === page) {
+        page.controllers = page.controllers.filter((x) => x !== c);
+        if (page.primary === c) page.primary = null;
+      }
+    });
+  }
+}
+
+/** Small pill to switch the HQoL view back on. */
+function showFloatingToggle(app) {
+  if (!app.page?.route.areas.length) return;
+  const root = createRoot("floating");
+  root.host.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483000;";
+  root.body.append(
+    h("button", { class: "btn primary", text: "HQoL view", title: "Switch to the HQoL view (v)", onclick: () => app.toggleView() }),
+  );
+  document.documentElement.append(root.host);
+  app.floating = root.host;
+}
+
+// Attach as methods (they need the app).
+export function bind(app) {
+  app.remount = () => remount(app);
+  app.unmount = () => unmount(app);
+}

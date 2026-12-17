@@ -1,0 +1,52 @@
+{
+ "jsonapi": {
+  "version": "1.1"
+ },
+ "data": {
+  "type": "galleries",
+  "id": "11513",
+  "attributes": {
+   "title": "[PuruMetal] As Long As No One Knows (Comic Kairakuten 2023-06)",
+   "url": "/g/11513",
+   "cover": {
+    "url": "https://s2.ibarakasen.org/data/thumbnails/5f/d5/5fd53cb67adda50be0504847b34c3565275a8fce008cc9888105f3645f87cd34-b1fe02379e7a84a0.webp",
+    "srcset": "https://s2.ibarakasen.org/data/thumbnails/fc/50/fc50ce5b536b99dd0e059ada1ed15338938aec9e857dc9301a48fb522b4ecf0d-ad47a7a17b0516ce.webp 89w, https://s2.ibarakasen.org/data/thumbnails/62/50/6250656c5c2e7a97d4dd9c83ef18b99021500eed1de6239f52638c496dbbc9fb-c748cada6e1a7214.webp 179w, https://s2.ibarakasen.org/data/thumbnails/5f/d5/5fd53cb67adda50be0504847b34c3565275a8fce008cc9888105f3645f87cd34-b1fe02379e7a84a0.webp 358w",
+    "width": 363,
+    "height": 512
+   },
+   "category": {
+    "slug": "manga",
+    "name": "Manga",
+    "url": "/categories/manga"
+   },
+   "partition": {
+    "slug": "koharu",
+    "name": "Koharu"
+   },
+   "language": {
+    "code": "gb",
+    "name": "English"
+   },
+   "pages": 24,
+   "expunged": false,
+   "published_at": "2023-05-16T06:10:37Z"
+  },
+  "relationships": {
+   "tags": {
+    "data": []
+   }
+  },
+  "links": {
+   "self": "/api/v1/galleries/11513"
+  },
+  "meta": {
+   "me": {
+    "reading_place": null,
+    "rating": null,
+    "favorited": true,
+    "dimmed": false
+   }
+  }
+ },
+ "included": []
+}
