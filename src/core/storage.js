@@ -1,5 +1,5 @@
-// Small values (favorites, tag lookups) in localStorage with expiry, namespaced
-// per site. Gallery info lives in IndexedDB: see gallerydb.js.
+// Small values (favorites, …) in localStorage with expiry, namespaced
+// per site. Gallery info and tag dictionaries live in IndexedDB: see gallerydb.js, tagdb.js.
 //   hqol:<site>:<key> = {"v": value, "e": expiresAt|0}
 // Data format version: bump CACHE_VERSION to drop old entries on load.
 

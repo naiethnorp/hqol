@@ -4,6 +4,7 @@
 // to read `meta` for the userscript header.
 
 import { request } from "../core/request.js";
+import { TagDB } from "../core/tagdb.js";
 import { makeTag, normLang } from "../core/model.js";
 import { cookie, withParam } from "./common.js";
 import { ensureReaderDefaults, watchReaderSettings } from "./nhentai-reader.js";
@@ -39,29 +40,23 @@ function api(path, opts = {}) {
   });
 }
 
-/** Tag dictionary id -> [type, name], kept in the cache without expiry. */
-function tagDict(ctx) {
-  if (!ctx.tagDict) ctx.tagDict = ctx.cache.get("tags") || {};
-  return ctx.tagDict;
-}
-
-function saveTagDict(ctx) {
-  clearTimeout(ctx.tagSaveTimer);
-  ctx.tagSaveTimer = setTimeout(() => ctx.cache.set("tags", ctx.tagDict, 30 * 24 * 3600 * 1000), 500);
+/** Tag dictionary id -> [type, name], in IndexedDB (see core/tagdb.js). */
+function tagDB(ctx) {
+  return (ctx.tagDB ||= new TagDB("nhentai", { cache: ctx.cache }));
 }
 
 /** Make sure every id in `ids` is in the dictionary. */
 export async function resolveTagIds(ctx, ids) {
-  const dict = tagDict(ctx);
-  const missing = [...new Set(ids)].filter((id) => !(id in dict));
+  const db = tagDB(ctx);
+  const dict = await db.load();
+  const missing = [...new Set(ids.map(String))].filter((id) => !(id in dict));
   for (let i = 0; i < missing.length; i += TAG_CHUNK) {
     const chunk = missing.slice(i, i + TAG_CHUNK);
     const list = await ctx.queue.add(() => api(`${API}/tags/ids?ids=${chunk.join(",")}`), { priority: 50 });
-    for (const t of list || []) dict[t.id] = [t.type, t.name];
-    // Unknown ids: remember them so they're not asked for again.
-    for (const id of chunk) if (!(id in dict)) dict[id] = ["tag", `#${id}`];
+    const got = new Map((list || []).map((t) => [String(t.id), [t.type, t.name]]));
+    // Unknown ids: remember them so they're not asked for again (for a while, see tagdb.js).
+    await db.put(chunk.map((id) => [id, got.get(id) || ["tag", `#${id}`]]));
   }
-  if (missing.length) saveTagDict(ctx);
   return dict;
 }
 

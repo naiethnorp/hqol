@@ -13,7 +13,7 @@ Open it in the debug browser and answer:
 Save sample pages to `test/fixtures/<site>/` (pages fetched while logged in stay local).
 
 ## 2. Write the adapter
-Copy the shape below. `ctx` is the app: `ctx.queue`, `ctx.cache` (small values, localStorage), `ctx.galleries` (gallery info, IndexedDB: the area controller fills items from it, adapters don't need to), `ctx.location`, `ctx.liveDocument` (the already-loaded page on first mount, else null), `ctx.favIds`.
+Copy the shape below. `ctx` is the app: `ctx.queue`, `ctx.cache` (small values, localStorage), `ctx.galleries` (gallery info, IndexedDB: the area controller fills items from it, adapters don't need to), `core/tagdb.js` (an id -> tag dictionary in IndexedDB, for sites whose lists give tag ids only, as nhentai does), `ctx.location`, `ctx.liveDocument` (the already-loaded page on first mount, else null), `ctx.favIds`.
 
 ```js
 import { request } from "../core/request.js";
