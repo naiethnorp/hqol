@@ -15,6 +15,7 @@ A userscript (Tampermonkey) that replaces the gallery lists of supported sites w
 - Page state (mode, ticked tags, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
 - Keyboard shortcuts (`h` `o` `x` mode, `t` tags, `l` load, `←` `→` pages, `v` switch view, `s` settings)
 - Settings: card size (Auto: small on narrow screens), theme, hover preview, highlight tags per site (text, emoji or a small image, a color, on/off; export / import), gallery cache retention (IndexedDB), request delay, export / import
+- One-row toolbar on every screen: on narrower ones the stats get short and pages per load, auto-load, settings and the site's view move into the ⋯ menu; on phones the labels become icons
 - Switch back to the site's own view at any time (`v` or the ⇄ button); HQoL falls back to it if a site changes and the adapter breaks
 - nhentai reader: default reader settings and a 30-page preload option
 

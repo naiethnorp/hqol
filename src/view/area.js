@@ -12,9 +12,9 @@ import { shownAs } from "../core/highlight.js";
 import { settings } from "../core/settings.js";
 
 const MODES = [
-  ["highlight", "Highlight", "Mark galleries with ticked tags"],
-  ["only", "Only", "Show only galleries with ticked tags"],
-  ["hide", "Hide", "Hide galleries with ticked tags"],
+  ["highlight", "Highlight", "★", "Mark galleries with ticked tags (h)"],
+  ["only", "Only", "◎", "Show only galleries with ticked tags (o)"],
+  ["hide", "Hide", "⊘", "Hide galleries with ticked tags (x)"],
 ];
 const MAX_SUGGESTIONS = 12;
 const SORTS = [
@@ -67,7 +67,10 @@ export class AreaView {
     this.unsubs = [
       store.on("add", (items) => this.onAdd(items)),
       store.on("update", (it) => this.onUpdate(it)),
-      filter.on("change", () => this.refreshAll()),
+      filter.on("change", () => {
+        this.refreshAll();
+        this.syncToolbar();
+      }),
       settings.on("change", ({ key }) => {
         applyTheme(this.host);
         if (key === "infiniteScroll" || key === "*") this.syncToolbar();
@@ -87,27 +90,60 @@ export class AreaView {
 
   destroy() {
     this.unsubs.forEach((u) => u());
+    if (this.onDocDown) {
+      document.removeEventListener("pointerdown", this.onDocDown, true);
+      document.removeEventListener("keydown", this.onDocKey, true);
+    }
     this.visObserver.disconnect();
     this.endObserver.disconnect();
     this.host.remove();
   }
 
   // ---------- toolbar ----------
+  // One row on every screen. The area is a size container: as it narrows, the
+  // stats get short, the extras (pages per load, auto-load, settings, site view)
+  // move into the ⋯ menu, and then the labels turn into icons (styles.css).
   buildToolbar() {
-    this.modeBtns = MODES.map(([m, label, title]) =>
-      h("button", { text: label, title, onclick: () => this.actions.setMode(m) }),
+    const paginate = this.area.paginate;
+    this.modeBtns = MODES.map(([m, label, icon, title]) =>
+      h("button", { title, "aria-label": label, onclick: () => this.actions.setMode(m) },
+        h("span", { class: "ic", text: icon }), h("span", { class: "lbl", text: label })),
     );
-    this.statsEl = h("span", { class: "stats" });
+    this.statsEl = h("span", { class: "stats full" });
+    this.statsShort = h("span", { class: "stats short", title: "Shown / loaded" });
     this.progress = h("div", { class: "progress", hidden: true }, (this.progressBar = h("i")));
-    this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load" });
-    this.loadBtn = h("button", { class: "btn", text: "Load more", onclick: () => this.actions.loadMore(parseInt(this.loadInput.value, 10) || 1) });
-    this.infiniteBox = h("input", { type: "checkbox", onchange: (e) => settings.set("infiniteScroll", e.target.checked) });
-    this.panelBtn = h("button", { class: "btn", text: "Tags", onclick: () => this.togglePanel() });
+    this.tagCount = h("b", { class: "count" });
+    this.panelBtn = h("button", { class: "btn", title: "Tag panel (t)", onclick: () => this.togglePanel() }, "Tags", this.tagCount);
     this.sortSel = h(
       "select",
-      { class: "btn", title: "Sort the loaded galleries", onchange: (e) => settings.set("sort", e.target.value) },
+      { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
       SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v })),
     );
+    const sort = h("label", { class: "btn sort" }, h("span", { class: "ic", text: "⇅" }), this.sortSel);
+
+    // Pages per load: one input in the bar, one in the menu, kept in step.
+    const pages = () => parseInt(this.loadInput.value, 10) || 1;
+    const syncPages = (from, to) => (to.value = from.value);
+    this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load", oninput: () => syncPages(this.loadInput, this.menuPages) });
+    this.menuPages = h("input", { class: "num", type: "number", min: "1", value: "1", oninput: () => syncPages(this.menuPages, this.loadInput) });
+    this.loadBtn = h("button", { class: "btn load", title: "Load more pages (l)", onclick: () => this.actions.loadMore(pages()) },
+      h("span", { class: "lbl", text: "Load more" }), h("span", { class: "ic", text: "+More" }));
+    const autoLoad = () => h("input", { type: "checkbox", onchange: (e) => settings.set("infiniteScroll", e.target.checked) });
+    this.infiniteBoxes = paginate ? [autoLoad(), autoLoad()] : [];
+    const autoLabel = (box) => h("label", { class: "check", title: "Load the next page when you reach the end" }, box, "Auto-load");
+
+    const settingsBtn = () => h("button", { class: "btn icon", text: "⚙", title: "Settings (s)", onclick: () => { this.closeMenu(); this.actions.openSettings(); } });
+    const viewBtn = () => h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => { this.closeMenu(); this.actions.toggleView(); } });
+
+    this.menu = h(
+      "div",
+      { class: "menu", hidden: true },
+      h("div", { class: "menu-head" }, h("span", { class: "brand", text: "HQoL – Your QoL H Tools" }), (this.menuStats = h("span", { class: "stats" }))),
+      paginate ? [h("label", { class: "menu-row" }, "Pages per load", this.menuPages), h("div", { class: "menu-row" }, autoLabel(this.infiniteBoxes[1]))] : null,
+      h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.openSettings(); } }, h("span", { text: "⚙" }), "Settings", h("kbd", { text: "s" })),
+      h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.toggleView(); } }, h("span", { text: "⇄" }), "Site's own view", h("kbd", { text: "v" })),
+    );
+    this.menuBtn = h("button", { class: "btn icon more", text: "⋯", title: "More", "aria-haspopup": "menu", onclick: () => this.toggleMenu() });
 
     const bar = h(
       "div",
@@ -115,30 +151,57 @@ export class AreaView {
       h("span", { class: "brand", text: "HQoL", title: "HQoL – Your QoL H Tools" }),
       h("div", { class: "seg" }, this.modeBtns),
       this.panelBtn,
-      this.sortSel,
-      h("span", { class: "sep" }),
+      sort,
+      h("span", { class: "sep wide" }),
       this.statsEl,
-      this.progress,
       h("span", { class: "grow" }),
-      this.area.paginate ? [this.loadInput, this.loadBtn, h("label", { class: "check", title: "Load the next page when you reach the end" }, this.infiniteBox, "Auto-load")] : null,
-      h("span", { class: "sep" }),
-      h("button", { class: "btn icon", text: "⚙", title: "Settings", onclick: () => this.actions.openSettings() }),
-      h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => this.actions.toggleView() }),
+      this.statsShort,
+      this.progress,
+      paginate ? [h("span", { class: "wide" }, this.loadInput), this.loadBtn, h("span", { class: "wide" }, autoLabel(this.infiniteBoxes[0]))] : null,
+      h("span", { class: "sep wide" }),
+      h("span", { class: "wide" }, settingsBtn()),
+      h("span", { class: "wide" }, viewBtn()),
+      this.menuBtn,
+      this.menu,
     );
+    // Close the menu on a tap elsewhere (the path crosses the shadow root) or Escape.
+    this.onDocDown = (e) => {
+      if (!this.menu.hidden && !e.composedPath().some((el) => el === this.menu || el === this.menuBtn)) this.closeMenu();
+    };
+    this.onDocKey = (e) => {
+      if (e.key === "Escape" && !this.menu.hidden) this.closeMenu();
+    };
+    document.addEventListener("pointerdown", this.onDocDown, true);
+    document.addEventListener("keydown", this.onDocKey, true);
     this.syncToolbar();
     return bar;
+  }
+
+  toggleMenu(force) {
+    if (!this.menu) return;
+    this.menu.hidden = force != null ? !force : !this.menu.hidden;
+    this.menuBtn.classList.toggle("on", !this.menu.hidden);
+  }
+
+  closeMenu() {
+    this.toggleMenu(false);
   }
 
   syncToolbar() {
     if (!this.primary) return;
     this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
-    this.infiniteBox && (this.infiniteBox.checked = settings.get("infiniteScroll"));
+    for (const box of this.infiniteBoxes) box.checked = settings.get("infiniteScroll");
     this.panelBtn.classList.toggle("on", !this.panel?.hidden);
+    const ticked = this.filter.marked.size;
+    this.tagCount.textContent = ticked ? String(ticked) : "";
+    this.tagCount.hidden = !ticked;
     const remaining = this.store.pageMax - this.store.pageLoaded;
-    if (this.loadBtn) {
+    if (this.area.paginate) {
       this.loadBtn.disabled = this.busy || remaining <= 0;
-      this.loadInput.max = String(Math.max(1, remaining));
-      this.loadInput.disabled = remaining <= 0;
+      for (const input of [this.loadInput, this.menuPages]) {
+        input.max = String(Math.max(1, remaining));
+        input.disabled = remaining <= 0;
+      }
     }
   }
 
@@ -485,6 +548,15 @@ export class AreaView {
     if (this.area.paginate) el.append(" · Page ", h("b", { text: pages }), ` of ${s.pageMax}`);
     if (pending) el.append(" · ", h("span", { text: `${pending} loading` }));
     if (failed) el.append(" · ", h("span", { class: "bad", text: `${failed} failed` }));
+    // Narrow toolbars show "shown/loaded" instead; the full line is its tooltip.
+    const short = this.statsShort;
+    if (short) {
+      clear(short);
+      short.append(h("b", { text: String(shown) }), `/${shown + hidden}`);
+      if (failed) short.append(" ", h("span", { class: "bad", text: `${failed}✕` }));
+      short.title = el.title = el.textContent;
+      this.menuStats.textContent = el.textContent;
+    }
   }
 
   renderFooter() {

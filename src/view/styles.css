@@ -87,14 +87,18 @@ a { color: inherit; }
 }
 
 /* ---------- toolbar ---------- */
+/* One row everywhere: the area is a size container, and the @container rules
+   below shorten the toolbar as the area narrows. */
+.area { container: area / inline-size; }
 .toolbar {
   position: sticky;
   top: 0;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px 10px;
+  min-width: 0;
   padding: 8px;
   margin: -2px -4px 10px;
   background: var(--bg-2);
@@ -139,6 +143,67 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .progress { position: relative; width: 90px; height: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
 .progress > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); transition: width 0.2s; }
 .progress[hidden] { display: none; }
+
+.toolbar > * { flex-shrink: 0; }
+.toolbar .ic { display: none; }
+.toolbar .seg button { display: inline-flex; align-items: center; gap: 4px; }
+.toolbar .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.85em; font-weight: 700; }
+.toolbar .count[hidden] { display: none; }
+.toolbar .sort { position: relative; display: inline-flex; align-items: center; padding: 0; }
+.toolbar .btn, .toolbar .seg, .toolbar .num, .toolbar label.check { box-sizing: border-box; height: 30px; }
+.toolbar .btn { display: inline-flex; align-items: center; }
+.toolbar .sort .ic { line-height: 1; }
+.toolbar .sort select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 6px; cursor: pointer; }
+.toolbar .sort select option { background: var(--bg-2); color: var(--fg); }
+.toolbar .wide { display: contents; }
+.toolbar .stats.short, .toolbar .more { display: none; }
+.toolbar .stats.short { cursor: default; }
+.toolbar .stats.full { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.menu[hidden] { display: none; }
+.menu-head { padding: 4px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-head .brand { display: block; }
+.menu-head .stats { display: block; margin-top: 4px; white-space: normal; font-weight: 400; }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 8px; border-radius: 6px; color: var(--fg); }
+.menu-row.item { appearance: none; border: 0; background: transparent; font: inherit; cursor: pointer; justify-content: flex-start; text-align: left; }
+.menu-row.item:hover { background: var(--bg-3); }
+.menu-row.item kbd { margin-left: auto; color: var(--fg-3); font: inherit; font-size: 0.85em; }
+.menu-row label.check { color: var(--fg); }
+
+/* Medium: short stats; extras go into the ⋯ menu. */
+@container area (max-width: 1180px) {
+  .toolbar .wide, .toolbar .stats.full { display: none; }
+  .toolbar .stats.short, .toolbar .more { display: inline-block; }
+}
+/* Narrow (phones): icons instead of labels, no brand. */
+@container area (max-width: 720px) {
+  .toolbar { gap: 5px; padding: 6px; }
+  .toolbar > .brand { display: none; }
+  .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }
+  .toolbar .count { margin-left: 4px; padding: 0 4px; }
+  .toolbar .seg .lbl, .toolbar .load .lbl { display: none; }
+  .toolbar .seg .ic, .toolbar .load .ic { display: inline; }
+  .toolbar .sort .ic { display: inline; padding: 4px 8px; }
+  .toolbar .sort select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+  .toolbar .progress { width: 36px; }
+  .toolbar .btn { padding: 4px 8px; }
+}
+/* Very narrow: the stats live only in the ⋯ menu. */
+@container area (max-width: 380px) {
+  .toolbar .stats.short { display: none; }
+}
 
 /* ---------- panel ---------- */
 .panel {
