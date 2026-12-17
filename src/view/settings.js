@@ -113,7 +113,7 @@ export function openSettings({ site, ctx, onClose }) {
 
     h("h3", { text: "View" }),
     field("Use the HQoL view", check("enabled"), "Off = the site's own list, with no HQoL changes."),
-    field("Card size", select("cardSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]])),
+    field("Card size", select("cardSize", [["auto", "Auto (small on narrow screens)"], ["s", "Small"], ["m", "Medium"], ["l", "Large"]])),
     field("Theme", select("theme", [["auto", "Follow system"], ["dark", "Dark"], ["light", "Light"]])),
     field("Show titles", check("showTitle")),
     field("Large preview on hover", check("hoverPreview")),

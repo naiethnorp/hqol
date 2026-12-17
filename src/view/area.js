@@ -75,6 +75,13 @@ export class AreaView {
         if (key === "sort" || key === "*") this.applySort();
       }),
     ];
+    // "Auto" card size follows the window width (phone rotated, window resized).
+    const onResize = () => {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => applyTheme(this.host), 150);
+    };
+    addEventListener("resize", onResize);
+    this.unsubs.push(() => removeEventListener("resize", onResize));
     this.shadow.addEventListener("mouseover", (e) => this.onHover(e));
     this.shadow.addEventListener("mouseout", (e) => this.onLeave(e));
   }

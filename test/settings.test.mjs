@@ -16,3 +16,16 @@ test("retired settings are dropped, current ones kept", () => {
 test("nothing stored gives the defaults", () => {
   assert.deepEqual(fromStored(undefined), DEFAULTS);
 });
+
+test("settings v2: the old default card size moves to auto, a chosen one stays", async () => {
+  const { fromStored, cardSizeNow, NARROW_PX } = await import("../src/core/settings.js");
+  assert.equal(fromStored({ version: 1, cardSize: "m" }).cardSize, "auto");
+  assert.equal(fromStored({ version: 1, cardSize: "l" }).cardSize, "l");
+  assert.equal(fromStored({ version: 1, cardSize: "s" }).cardSize, "s");
+  assert.equal(fromStored({}).cardSize, "auto");
+  assert.equal(fromStored({ version: 2, cardSize: "m" }).cardSize, "m", "chosen after v2");
+  assert.equal(fromStored({ version: 1 }).version, 2);
+  assert.equal(cardSizeNow("auto", 390), "s");
+  assert.equal(cardSizeNow("auto", NARROW_PX), "m");
+  assert.equal(cardSizeNow("l", 390), "l");
+});

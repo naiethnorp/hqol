@@ -4,7 +4,7 @@ import { h, clear } from "../core/dom.js";
 import { langBadge } from "./flags.js";
 import { highlightBadge } from "./badge.js";
 import { LANGUAGES } from "../core/model.js";
-import { settings } from "../core/settings.js";
+import { settings, cardSizeNow } from "../core/settings.js";
 
 const SIZES_PX = { s: 200, m: 260, l: 340 };
 
@@ -41,7 +41,7 @@ export function createCard(item, { onRetry } = {}) {
         // sizes can't use CSS variables. "auto" = the rendered width (lazy images,
         // newer browsers); others take the fallback, a bit above the card width
         // because grid columns stretch.
-        img.sizes = `auto, ${SIZES_PX[settings.get("cardSize")] || SIZES_PX.m}px`;
+        img.sizes = `auto, ${SIZES_PX[cardSizeNow(settings.get("cardSize"))] || SIZES_PX.m}px`;
         img.srcset = it.srcset;
       }
     }

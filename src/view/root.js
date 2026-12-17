@@ -2,7 +2,7 @@
 
 import css from "./styles.css";
 import { h } from "../core/dom.js";
-import { settings } from "../core/settings.js";
+import { settings, cardSizeNow } from "../core/settings.js";
 
 const PAGE_CSS = `
 [data-hqol-hidden] { display: none !important; }
@@ -33,6 +33,6 @@ export function createRoot(kind = "area") {
 
 export function applyTheme(host) {
   host.setAttribute("data-theme", settings.get("theme"));
-  host.setAttribute("data-size", settings.get("cardSize"));
+  host.setAttribute("data-size", cardSizeNow(settings.get("cardSize")));
   host.setAttribute("data-titles", settings.get("showTitle") ? "on" : "off");
 }

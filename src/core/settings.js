@@ -5,13 +5,13 @@ import { gmGet, gmSet, gmListen } from "./env.js";
 import { Emitter } from "./events.js";
 
 const KEY = "settings";
-const SETTINGS_VERSION = 1;
+const SETTINGS_VERSION = 2; // 2: cardSize "auto" (was "m" by default)
 
 export const DEFAULTS = {
   version: SETTINGS_VERSION,
   enabled: true, // use the HQoL view (false = site's own view)
   mode: "highlight", // highlight | only | hide
-  cardSize: "m", // s | m | l
+  cardSize: "auto", // auto (small on narrow screens, else medium) | s | m | l
   theme: "auto", // auto | dark | light
   showTitle: true,
   hoverPreview: true,
@@ -64,7 +64,20 @@ function merge(base, over) {
 export function fromStored(stored) {
   const data = merge(DEFAULTS, stored || {});
   for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
+  const from = stored?.version || 1;
+  // v1 saved every default, so a stored "m" was almost always just the old default.
+  if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
+  data.version = SETTINGS_VERSION;
   return data;
+}
+
+/** Below this width (px) the "auto" card size is small. */
+export const NARROW_PX = 700;
+
+/** The card size to show now: "auto" follows the window width. */
+export function cardSizeNow(value, width = globalThis.innerWidth || 1024) {
+  if (value === "auto") return width < NARROW_PX ? "s" : "m";
+  return value || "m";
 }
 
 class Settings extends Emitter {

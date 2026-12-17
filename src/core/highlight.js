@@ -1,7 +1,7 @@
 // Highlight tags: tags the user wants to see at a glance on cards.
 // Each entry: { name, code, color, enabled }
 //   name     tag name ("netorare"); matched against plain tags
-//   code     what the card shows: text or emoji ("ntr", "💔"), an image URL,
+//   code     what the card shows: text or emoji ("ntr", "💔"), an image URL or data: image,
 //            or "" for the tag name itself
 //   color    chip color "#rrggbb", or "" for the theme's default red
 //   enabled  false = kept in the list but not used (no chip, not in the panel)
@@ -12,10 +12,37 @@ import { normName } from "./model.js";
 
 export const MAX_CODE = 32; // characters of text: room for a whole tag name
 
+const HEART = "M50 88C20 66 0 48 0 26C0 11 12 0 26 0C37 0 45 6 50 14C55 6 63 0 74 0C88 0 100 11 100 26C100 48 80 66 50 88Z";
+
+/** Netorare chip icon: a crescent moon carrying off a broken heart (寝 sleep + 取られ taken). */
+export const NTR_ICON =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`,
+      `<mask id="moon">`,
+      `<rect width="64" height="64" fill="#fff"/>`,
+      `<circle cx="38" cy="25" r="24.5" fill="#000"/>`,
+      `<path transform="translate(21.5 7) scale(.41)" d="${HEART}" fill="#000" stroke="#000" stroke-width="12" stroke-linejoin="round"/>`,
+      `</mask>`,
+      `<mask id="crack">`,
+      `<rect width="64" height="64" fill="#fff"/>`,
+      `<polyline points="42,2 42,12 36.5,19 45,26 37.5,35 41,48" fill="none" stroke="#000" stroke-width="4.5"/>`,
+      `</mask>`,
+      `<g fill="#fff">`,
+      `<circle cx="27" cy="35" r="26" mask="url(#moon)"/>`,
+      `<g mask="url(#crack)">`,
+      `<path transform="translate(21.5 7) scale(.41)" d="${HEART}"/>`,
+      `</g>`,
+      `</g>`,
+      `</svg>`,
+    ].join(""),
+  );
+
 /** Default highlight tags, all on. An empty code shows the tag name itself. */
 export function defaultHighlights(extra = []) {
   return [
-    { name: "netorare", code: "ntr" },
+    { name: "netorare", code: NTR_ICON },
     ...extra,
     { name: "rape", code: "" },
     { name: "blackmail", code: "" },
