@@ -281,6 +281,5 @@ export class ReaderController {
     // (hentainexus turns pages with a full page load).
     e.stopImmediatePropagation();
     if (handled || FIXED.has(e.key)) e.preventDefault();
-    v.poke();
   }
 }

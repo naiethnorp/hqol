@@ -559,7 +559,7 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .r-bottom { bottom: 0; border-top-width: 1px; }
 .reader.idle .r-top { transform: translateY(-100%); opacity: 0; pointer-events: none; }
 .reader.idle .r-bottom { transform: translateY(100%); opacity: 0; pointer-events: none; }
-.reader.idle { cursor: none; }
+.reader.still { cursor: none; }
 
 .r-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .r-pos { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }

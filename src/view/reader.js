@@ -6,6 +6,11 @@ import { h, clear } from "../core/dom.js";
 import { createRoot } from "./root.js";
 
 const BARS_IDLE_MS = 2000;
+const CURSOR_IDLE_MS = 2000;
+// The bars come back only when the mouse moves into these strips at the top
+// and bottom of the window (not on page turns, not in the middle).
+const EDGE_TOP_PX = 90;
+const EDGE_BOTTOM_PX = 120;
 const DEFAULT_RATIO = 1.414; // page height / width until the image says
 const FITS = ["width", "height", "original"];
 const FIT_LABEL = { width: "Fit width", height: "Fit height", original: "Original" };
@@ -29,6 +34,7 @@ export class ReaderView {
 
   destroy() {
     clearTimeout(this.idleTimer);
+    clearTimeout(this.cursorTimer);
     this.io?.disconnect();
     this.root.host.remove();
   }
@@ -88,12 +94,20 @@ export class ReaderView {
       bar.addEventListener("mouseenter", () => (this.overBars = true));
       bar.addEventListener("mouseleave", () => (this.overBars = false));
     }
-    this.el.addEventListener("mousemove", () => this.poke());
-    this.el.addEventListener("touchstart", () => this.poke(), { passive: true });
+    this.el.addEventListener("mousemove", (e) => this.onMouseMove(e));
     this.root.body.append(this.el);
   }
 
   // ---------- bars ----------
+
+  onMouseMove(e) {
+    // The pointer hides when the mouse is still, not when the bars hide.
+    this.el.classList.remove("still");
+    clearTimeout(this.cursorTimer);
+    this.cursorTimer = setTimeout(() => this.el.classList.add("still"), CURSOR_IDLE_MS);
+    const h = this.el.clientHeight;
+    if (e.clientY <= EDGE_TOP_PX || e.clientY >= h - EDGE_BOTTOM_PX || this.overBars) this.poke();
+  }
 
   /** Show the bars, and hide them again after a while without input. */
   poke() {
