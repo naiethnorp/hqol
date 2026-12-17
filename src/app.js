@@ -2,6 +2,7 @@
 
 import { installHooks } from "./core/hooks.js";
 import { setChallengeCheck, Queue } from "./core/request.js";
+import { SharedPace } from "./core/pace.js";
 import { Cache } from "./core/storage.js";
 import { GalleryDB } from "./core/gallerydb.js";
 import { settings } from "./core/settings.js";
@@ -34,7 +35,7 @@ export function start(site, { version, build }) {
     build,
     cache: new Cache(site.id),
     galleries: new GalleryDB(site.id),
-    queue: new Queue({ ...site.queue, delay: (site.queue?.delay ?? 300) + (settings.get("queueDelay") || 0) }),
+    queue: new Queue({ ...site.queue, delay: (site.queue?.delay ?? 300) + (settings.get("queueDelay") || 0), pace: new SharedPace(site.id) }),
     events: new Emitter(),
     favIds: null,
     page: null,

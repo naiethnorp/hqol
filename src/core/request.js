@@ -109,8 +109,10 @@ export async function request(url, opts = {}) {
  * its priority).
  */
 export class Queue extends Emitter {
-  constructor({ concurrency = 2, delay = 300, retries = 3, backoff = 1500 } = {}) {
+  /** pace: a SharedPace, so the spacing and 429 pauses count across tabs. */
+  constructor({ concurrency = 2, delay = 300, retries = 3, backoff = 1500, pace = null } = {}) {
     super();
+    this.pace = pace;
     this.concurrency = concurrency;
     this.delay = delay;
     this.retries = retries;
@@ -201,7 +203,7 @@ export class Queue extends Emitter {
   }
 
   _pauseOf(bucket) {
-    const until = this.paused.get(bucket) || 0;
+    const until = Math.max(this.paused.get(bucket) || 0, this.pace?.pauseOf(bucket) || 0);
     return until > Date.now() ? until : 0;
   }
 
@@ -225,7 +227,13 @@ export class Queue extends Emitter {
         const spacing = this.lastStart + this.delay - Date.now();
         if (spacing > 0) await sleep(spacing);
         if (!this.pending.length) break;
-        const next = this._next();
+        let next = this._next();
+        if (next.index != null && this.pace) {
+          // Wait for this tab's turn among every tab of the site; the queue can change meanwhile.
+          await this.pace.claim(this.delay);
+          if (this.solving || !this.pending.length) continue;
+          next = this._next();
+        }
         if (next.index == null) {
           // Everything waiting is paused: come back when the first pause ends.
           clearTimeout(this._wake);
@@ -266,6 +274,7 @@ export class Queue extends Emitter {
       if (err.status === 429) {
         const pause = Math.max(err.retryAfter || 0, this.backoff * 2 ** task.attempts);
         this.paused.set(task.bucket, Date.now() + pause);
+        this.pace?.pause(task.bucket, Date.now() + pause);
         this.emit("ratelimit", { bucket: task.bucket, ms: pause });
       }
       if (err.retryable && task.attempts < task.retries && this._live(task)) {

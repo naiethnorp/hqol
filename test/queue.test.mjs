@@ -106,3 +106,24 @@ test("clear() keeps `keep` tasks (background favorites) and their retries", asyn
   assert.equal(await fav, "fav");
   assert.equal(tries, 2);
 });
+
+test("shared pace: two queues (tabs) share the spacing and 429 pauses", async () => {
+  const { SharedPace } = await import("../src/core/pace.js");
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  // A lock that runs callbacks one at a time, like navigator.locks.
+  let chain = Promise.resolve();
+  const locks = { request: (_n, fn) => (chain = chain.then(fn)) };
+  const mk = () => new Queue({ concurrency: 1, delay: 40, backoff: 10, pace: new SharedPace("t", { storage, locks }) });
+  const a = mk(), b = mk();
+  const starts = [];
+  const job = () => async () => starts.push(Date.now());
+  await Promise.all([a.add(job()), b.add(job()), a.add(job()), b.add(job())]);
+  starts.sort((x, y) => x - y);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 35, `gap ${starts[i] - starts[i - 1]}ms`);
+
+  // A 429 in one tab pauses that bucket in the other one too.
+  await a.add(async () => { throw new RequestError("HTTP 429", { status: 429, retryAfter: 200 }); }, { retries: 0 }).catch(() => {});
+  assert.ok(b._pauseOf("default") > Date.now());
+  assert.equal(b._pauseOf("other"), 0);
+});
