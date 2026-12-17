@@ -43,7 +43,7 @@ test("tag and language counts are cached until the store changes", () => {
 
   s.update("2", { tags: [] });
   assert.equal([...s.tagCounts().values()][0].count, 1);
-  s.remove(["1"]);
+  s.update("1", { tags: [], language: null });
   assert.equal(s.tagCounts().size, 0);
   assert.equal(s.languageCounts().get("en"), undefined);
 });

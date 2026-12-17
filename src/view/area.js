@@ -67,11 +67,10 @@ export class AreaView {
     this.unsubs = [
       store.on("add", (items) => this.onAdd(items)),
       store.on("update", (it) => this.onUpdate(it)),
-      store.on("remove", (ids) => this.onRemove(ids)),
       filter.on("change", () => this.refreshAll()),
       settings.on("change", ({ key }) => {
         applyTheme(this.host);
-        if (key === "infiniteScroll" || key === "autoRemove" || key === "*") this.syncToolbar();
+        if (key === "infiniteScroll" || key === "*") this.syncToolbar();
         if (key === "sort" || key === "*") this.applySort();
       }),
     ];
@@ -103,7 +102,6 @@ export class AreaView {
     this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load" });
     this.loadBtn = h("button", { class: "btn", text: "Load more", onclick: () => this.actions.loadMore(parseInt(this.loadInput.value, 10) || 1) });
     this.infiniteBox = h("input", { type: "checkbox", onchange: (e) => settings.set("infiniteScroll", e.target.checked) });
-    this.autoRemoveBox = h("input", { type: "checkbox", onchange: (e) => settings.set("autoRemove", e.target.checked) });
     this.panelBtn = h("button", { class: "btn", text: "Tags", onclick: () => this.togglePanel() });
     this.sortSel = h(
       "select",
@@ -124,9 +122,6 @@ export class AreaView {
       h("span", { class: "grow" }),
       this.area.paginate ? [this.loadInput, this.loadBtn, h("label", { class: "check", title: "Load the next page when you reach the end" }, this.infiniteBox, "Auto-load")] : null,
       h("span", { class: "sep" }),
-      h("button", { class: "btn", text: "Remove hidden", title: "Take hidden galleries off the page", onclick: () => this.actions.removeHidden() }),
-      h("label", { class: "check", title: "Remove hidden galleries after every load" }, this.autoRemoveBox, "Auto"),
-      h("span", { class: "sep" }),
       h("button", { class: "btn icon", text: "⚙", title: "Settings", onclick: () => this.actions.openSettings() }),
       h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => this.actions.toggleView() }),
     );
@@ -138,7 +133,6 @@ export class AreaView {
     if (!this.primary) return;
     this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
     this.infiniteBox && (this.infiniteBox.checked = settings.get("infiniteScroll"));
-    this.autoRemoveBox.checked = settings.get("autoRemove");
     this.panelBtn.classList.toggle("on", !this.panel?.hidden);
     const remaining = this.store.pageMax - this.store.pageLoaded;
     if (this.loadBtn) {
@@ -404,17 +398,6 @@ export class AreaView {
     this.afterChange();
   }
 
-  onRemove(ids) {
-    for (const id of ids) {
-      const card = this.cards.get(id);
-      if (!card) continue;
-      this.visObserver.unobserve(card.el);
-      card.el.remove();
-      this.cards.delete(id);
-    }
-    this.afterChange();
-  }
-
   /** Sort with CSS `order`, so cards never move in the DOM. */
   applySort() {
     clearTimeout(this.sortTimer);
@@ -490,7 +473,6 @@ export class AreaView {
     const parts = [
       ["Shown", shown],
       ["Hidden", hidden],
-      ["Removed", s.removed.size],
     ];
     const el = this.statsEl || this.miniStats;
     if (!el) return;

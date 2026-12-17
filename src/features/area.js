@@ -54,7 +54,6 @@ export class AreaController {
           settings.set("mode", m);
         },
         loadMore: (n) => this.loadMore(n),
-        removeHidden: () => this.removeHidden(),
         retry: (it) => this.needInfo(it, 100, true),
         needInfo: (it, p) => this.needInfo(it, p),
         onReachEnd: () => settings.get("infiniteScroll") && !this.view.busy && this.loadMore(1),
@@ -155,7 +154,6 @@ export class AreaController {
         }
         if (!(await this.loadPage(n))) break;
       }
-      if (settings.get("autoRemove")) this.removeHidden({ quiet: true });
       if (this.primary) this.ctx.saveView();
     } finally {
       this.loadingMore = false;
@@ -223,16 +221,5 @@ export class AreaController {
 
   updateProgress() {
     this.view?.setProgress(this.infoDone, this.infoTotal);
-  }
-
-  removeHidden({ quiet = false } = {}) {
-    const ids = this.store.list().filter((it) => !this.ctx.filter.classify(it).visible).map((it) => it.id);
-    if (!ids.length) {
-      if (!quiet) toast("Nothing hidden to remove");
-      return;
-    }
-    if (!quiet && ids.length > 20 && !confirm(`Remove ${ids.length} hidden galleries from this page?`)) return;
-    this.store.remove(ids);
-    if (!quiet) toast(`Removed ${ids.length}`);
   }
 }

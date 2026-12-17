@@ -17,7 +17,6 @@ export const DEFAULTS = {
   hoverPreview: true,
   hoverDelay: 350,
   infiniteScroll: false,
-  autoRemove: false,
   panelOpen: false,
   shortcuts: true,
   keys: {
@@ -26,7 +25,6 @@ export const DEFAULTS = {
     hide: "x",
     panel: "t",
     load: "l",
-    remove: "r",
     prev: "ArrowLeft",
     next: "ArrowRight",
     view: "v",
@@ -57,13 +55,14 @@ function merge(base, over) {
 }
 
 /**
- * Stored settings over the defaults. Settings that no longer exist (e.g.
- * cacheDays, replaced by galleryDays) are dropped, and leave storage at the
- * next save.
+ * Stored settings over the defaults. Settings and shortcut keys that no
+ * longer exist (e.g. cacheDays, replaced by galleryDays; autoRemove and the
+ * "remove" key) are dropped, and leave storage at the next save.
  */
 export function fromStored(stored) {
   const data = merge(DEFAULTS, stored || {});
   for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
+  for (const k of Object.keys(data.keys)) if (!(k in DEFAULTS.keys)) delete data.keys[k];
   const from = stored?.version || 1;
   // v1 saved every default, so a stored "m" was almost always just the old default.
   if (from < 2 && data.cardSize === "m") data.cardSize = "auto";

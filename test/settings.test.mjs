@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 const { fromStored, DEFAULTS } = await import("../src/core/settings.js");
 
 test("retired settings are dropped, current ones kept", () => {
-  const s = fromStored({ cacheDays: 7, galleryDays: 10, keys: { load: "n" }, sites: { nhentai: { languages: ["en"] } } });
+  const s = fromStored({ cacheDays: 7, autoRemove: true, galleryDays: 10, keys: { load: "n", remove: "r" }, sites: { nhentai: { languages: ["en"] } } });
   assert.equal("cacheDays" in s, false);
+  assert.equal("autoRemove" in s, false);
+  assert.equal("remove" in s.keys, false);
   assert.equal(s.galleryDays, 10);
   assert.equal(s.keys.load, "n");
   assert.equal(s.keys.view, DEFAULTS.keys.view);

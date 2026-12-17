@@ -99,16 +99,15 @@ export class AreaStore extends Emitter {
     super();
     this.items = new Map();
     this.order = [];
-    this.removed = new Set();
     this.pageFirst = 1; // first page shown
     this.pageLoaded = 1; // last page loaded
     this.pageMax = 1; // last page that exists
-    this.rev = 0; // bumped on add/update/remove: the counts below are cached by it
+    this.rev = 0; // bumped on add/update: the counts below are cached by it
     this._counts = {};
   }
 
   emit(event, data) {
-    if (event === "add" || event === "update" || event === "remove") this.rev++;
+    if (event === "add" || event === "update") this.rev++;
     return super.emit(event, data);
   }
 
@@ -124,7 +123,7 @@ export class AreaStore extends Emitter {
   add(items) {
     const added = [];
     for (const it of items) {
-      if (this.items.has(it.id) || this.removed.has(it.id)) continue;
+      if (this.items.has(it.id)) continue;
       this.items.set(it.id, it);
       this.order.push(it.id);
       added.push(it);
@@ -140,20 +139,6 @@ export class AreaStore extends Emitter {
     this.emit("update", it);
   }
 
-  remove(ids) {
-    const gone = [];
-    for (const id of ids) {
-      if (!this.items.has(id)) continue;
-      this.items.delete(id);
-      this.removed.add(id);
-      gone.push(id);
-    }
-    if (gone.length) {
-      this.order = this.order.filter((id) => this.items.has(id));
-      this.emit("remove", gone);
-    }
-    return gone;
-  }
 
   list() {
     return this.order.map((id) => this.items.get(id));

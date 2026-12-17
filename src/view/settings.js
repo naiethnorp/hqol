@@ -12,7 +12,6 @@ export const SHORTCUTS = [
   ["hide", "Mode: hide ticked"],
   ["panel", "Open or close the tag panel"],
   ["load", "Load the next page"],
-  ["remove", "Remove hidden galleries"],
   ["prev", "Previous page"],
   ["next", "Next page"],
   ["view", "Switch between HQoL and the site's view"],
@@ -122,7 +121,6 @@ export function openSettings({ site, ctx, onClose }) {
     h("h3", { text: "Filtering" }),
     field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),
     field("Auto-load next page at the end", check("infiniteScroll")),
-    field("Auto-remove hidden after loading", check("autoRemove")),
 
     h("h3", { text: `Highlight tags (${site.name})` }),
     h("div", {
