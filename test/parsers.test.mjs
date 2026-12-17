@@ -235,3 +235,12 @@ test("koakuma: no reader on the Quick check page (local fixture)", { skip: !exis
   assert.equal(ko.parseReader(d, "31355"), null);
   assert.equal(ko.default.reader.ready(d), false);
 });
+
+test("nhentai: own reader settings: no forced preload, old 30 goes back to 3", async () => {
+  const { fixReaderSettings, SITE_PRELOAD_DEFAULT } = await import("../src/sites/nhentai-reader.js");
+  assert.equal(fixReaderSettings(null).preload, SITE_PRELOAD_DEFAULT, "fresh: the site's default");
+  const old = { version: 2, preload: 30, turning_behavior: "left", zoom: 100 };
+  assert.deepEqual(fixReaderSettings(JSON.stringify(old)), { ...old, preload: 3 });
+  assert.equal(fixReaderSettings(JSON.stringify({ ...old, preload: 5 })), null, "the user's own choice stays");
+  assert.equal(fixReaderSettings("not json"), null);
+});

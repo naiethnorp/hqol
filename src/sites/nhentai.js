@@ -7,7 +7,7 @@ import { request } from "../core/request.js";
 import { TagDB } from "../core/tagdb.js";
 import { makeTag, normLang } from "../core/model.js";
 import { cookie, withParam } from "./common.js";
-import { ensureReaderDefaults, watchReaderSettings } from "./nhentai-reader.js";
+import { ensureReaderDefaults } from "./nhentai-reader.js";
 import { defaultHighlights } from "../core/highlight.js";
 
 const API = "/api/v2";
@@ -318,7 +318,6 @@ export default {
   /** Site extras per page. Returns a cleanup function. */
   onPage(ctx, route) {
     ensureReaderDefaults();
-    if (route.type === "reader") return watchReaderSettings();
     return null;
   },
 

@@ -31,7 +31,7 @@ A userscript (Tampermonkey) that replaces the gallery lists and the reader of su
 - Settings: card size (Auto: small on narrow screens), theme, hover preview, highlight tags per site (text, emoji or a small image, a color, on/off; export / import), reader (mode, fit, direction, pages ahead, remember last page), gallery cache retention (IndexedDB), request delay, export / import
 - Switch back to the site's own view at any time (`v` or the ⇄ button); HQoL falls back to it if a site changes and the adapter breaks
 - Requests go through a per-site queue: spaced out, shared across tabs, paused on 429s. Nothing leaves the browser except requests to the site itself
-- With the HQoL view off, a site reader that has a preload setting gets default reader settings and a 30-page preload option
+- With the HQoL view off, a site's own reader gets sensible default reader settings when it has none
 
 ## Development
 ```bash
