@@ -3,6 +3,7 @@
 import { h, clear } from "../core/dom.js";
 import { langBadge } from "./flags.js";
 import { highlightBadge } from "./badge.js";
+import { progressLabel } from "../core/readdb.js";
 import { LANGUAGES } from "../core/model.js";
 import { settings, cardSizeNow } from "../core/settings.js";
 
@@ -74,7 +75,9 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     if (it.fav) heartSlot.append(h("span", { class: "heart", text: "♥", title: "In your favorites" }));
 
     clear(bl);
-    if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
+    const read = progressLabel(it.read, it.pages);
+    if (read) bl.append(h("span", { class: ["chip", "read", read.done && "done"], text: read.text, title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }));
+    else if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
 
     clear(br);
     if (it.language) {

@@ -272,6 +272,43 @@ export class ReaderView {
     this.gridThumb(i);
   }
 
+  // ---------- continue where you stopped ----------
+
+  offerResume(i) {
+    this.dropResume();
+    this.resume = h(
+      "div",
+      { class: "r-resume" },
+      h("button", {
+        class: "btn primary",
+        text: `Continue at page ${i + 1}`,
+        onclick: (e) => {
+          e.stopPropagation();
+          this.c.go(i);
+        },
+      }),
+      h("button", {
+        class: "btn icon",
+        text: "×",
+        title: "Start from page 1",
+        onclick: (e) => {
+          e.stopPropagation();
+          this.dropResume();
+          this.c.resumePending = false;
+          this.c.saveProgress();
+        },
+      }),
+    );
+    this.el.append(this.resume);
+    this.resumeTimer = setTimeout(() => this.dropResume(), 15000);
+  }
+
+  dropResume() {
+    clearTimeout(this.resumeTimer);
+    this.resume?.remove();
+    this.resume = null;
+  }
+
   // ---------- moving ----------
 
   /** The controller moved to page cur. fromScroll: the strip scrolled there itself. */

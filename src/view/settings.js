@@ -128,6 +128,25 @@ export function openSettings({ site, ctx, onClose }) {
     field("Fit", select("readerFit", [["auto", "Auto (height, or width in strip)"], ["width", "Width"], ["height", "Height"], ["original", "Original size"]])),
     field("Direction", select("readerDir", [["auto", "As the site says"], ["ltr", "Left to right"], ["rtl", "Right to left"]])),
     field("Pages to load ahead", number("readerPreload", 0, 200)),
+    field(
+      "Remember the last page read",
+      h(
+        "span",
+        null,
+        check("readerRemember"),
+        " ",
+        h("button", {
+          class: "btn",
+          text: "Forget reading progress",
+          onclick: async () => {
+            if (!confirm(`Forget the last page read of every gallery on ${site.name}?`)) return;
+            await ctx.reading?.clear();
+            toast("Reading progress cleared");
+          },
+        }),
+      ),
+      "Offers to continue where you stopped, and shows \"12/42\" on the cards.",
+    ),
 
     h("h3", { text: "Filtering" }),
     field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),

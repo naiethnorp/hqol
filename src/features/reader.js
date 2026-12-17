@@ -83,10 +83,24 @@ export class ReaderController {
         .catch(() => {});
     }
 
+    // Where we stopped last time: offer it when the reader opens at page 1.
+    const remember = settings.get("readerRemember");
+    const last = remember ? (await app.reading?.load(), app.reading?.get(route.galleryId)) : null;
+    if (this.dead) return false;
+
     document.documentElement.setAttribute("data-hqol-reader", "");
     this.view = new ReaderView(this);
     this.view.mount();
     this.loader.focus(this.cur);
+    const n = data.pages.length;
+    if (last && this.cur === 0 && last.page > 1 && last.page < n) {
+      // Until it's answered (or a page is turned), keep the saved place: just
+      // opening page 1 and leaving mustn't overwrite it.
+      this.resumePending = true;
+      this.view.offerResume(last.page - 1);
+    } else this.saveProgress();
+    this.onHide = () => this.saveProgress(true);
+    addEventListener("pagehide", this.onHide);
 
     this.onKey = (e) => this.key(e);
     // Window, capture: before the site's own reader keys (some of them navigate).
@@ -108,6 +122,9 @@ export class ReaderController {
   }
 
   destroy() {
+    if (this.data && !this.dead) this.saveProgress(true);
+    if (this.onHide) removeEventListener("pagehide", this.onHide);
+    clearTimeout(this.saveTimer);
     this.dead = true;
     this.loader?.stop();
     this.view?.destroy();
@@ -149,7 +166,19 @@ export class ReaderController {
     this.cur = i;
     this.loader.focus(i);
     this.view.showPage(fromScroll);
+    this.view.dropResume();
+    this.resumePending = false;
     this.syncUrl();
+    this.saveProgress();
+  }
+
+  /** Remember the current page (after a short pause, or now). */
+  saveProgress(now = false) {
+    if (!settings.get("readerRemember") || !this.app.reading || this.resumePending) return;
+    clearTimeout(this.saveTimer);
+    const write = () => this.app.reading.set(String(this.route.galleryId), this.cur + 1, this.data.pages.length);
+    if (now) write();
+    else this.saveTimer = setTimeout(write, 800);
   }
 
   /** Forward (+1) or back (-1) in reading order. */

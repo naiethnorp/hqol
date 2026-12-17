@@ -26,7 +26,13 @@ test("settings v2: the old default card size moves to auto, a chosen one stays",
   assert.equal(fromStored({ version: 1, cardSize: "s" }).cardSize, "s");
   assert.equal(fromStored({}).cardSize, "auto");
   assert.equal(fromStored({ version: 2, cardSize: "m" }).cardSize, "m", "chosen after v2");
-  assert.equal(fromStored({ version: 1 }).version, 2);
+  assert.equal(fromStored({ version: 1 }).version, 3);
+  assert.equal(fromStored({ version: 2, readerPreload: 30 }).readerPreload, 20, "old default moves");
+  assert.equal(fromStored({ version: 2, readerPreload: 12 }).readerPreload, 12);
+  assert.equal(fromStored({ version: 3, readerPreload: 30 }).readerPreload, 30, "chosen after v3");
+  assert.equal(fromStored({}).readerPreload, 20);
+  assert.equal(fromStored({}).infiniteScroll, false);
+  assert.equal(fromStored({}).readerRemember, true);
   assert.equal(cardSizeNow("auto", 390), "s");
   assert.equal(cardSizeNow("auto", NARROW_PX), "m");
   assert.equal(cardSizeNow("l", 390), "l");

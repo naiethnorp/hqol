@@ -5,7 +5,7 @@ import { gmGet, gmSet, gmListen } from "./env.js";
 import { Emitter } from "./events.js";
 
 const KEY = "settings";
-const SETTINGS_VERSION = 2; // 2: cardSize "auto" (was "m" by default)
+const SETTINGS_VERSION = 3; // 2: cardSize "auto" (was "m" by default); 3: readerPreload 20 (was 30 by default)
 
 export const DEFAULTS = {
   version: SETTINGS_VERSION,
@@ -37,7 +37,8 @@ export const DEFAULTS = {
   readerMode: "single", // single | strip
   readerFit: "auto", // auto (height for single, width for strip) | width | height | original
   readerDir: "auto", // auto (the site's) | ltr | rtl
-  readerPreload: 30, // pages loaded ahead
+  readerPreload: 20, // pages loaded ahead
+  readerRemember: true, // keep the last page read per gallery (continue, "12/42" on cards)
   sort: "default", // default | pages-asc | pages-desc | warn-first | fav-first
   galleryDays: 30, // forget gallery info not seen for this many days
   galleryMax: 20000, // per site; least recently seen go first
@@ -74,6 +75,8 @@ export function fromStored(stored) {
   const from = stored?.version || 1;
   // v1 saved every default, so a stored "m" was almost always just the old default.
   if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
+  // 30 was the first reader default, saved like every value: move it to the new one.
+  if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
   data.version = SETTINGS_VERSION;
   return data;
 }

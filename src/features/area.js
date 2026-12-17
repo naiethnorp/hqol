@@ -120,7 +120,7 @@ export class AreaController {
     try {
       const { items, page } = await ctx.site.loadArea(ctx, this.route, this.area, n);
       if (this.dead) return false;
-      await ctx.galleries?.load(items.map((it) => it.id));
+      await Promise.all([ctx.galleries?.load(items.map((it) => it.id)), ctx.reading?.load()]);
       if (this.dead) return false;
       for (const it of items) this.prepare(it);
       if (this.route.favoritesPage) ctx.addFavorites?.(items.map((it) => it.id));
@@ -170,6 +170,7 @@ export class AreaController {
       if (hit.stale) (this.stale ||= new Set()).add(it.id);
     }
     if (it.fav == null && ctx.favIds) it.fav = ctx.favIds.has(it.id);
+    it.read = settings.get("readerRemember") ? ctx.reading?.get(it.id) || null : null;
   }
 
   applyFavs() {

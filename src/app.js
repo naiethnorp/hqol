@@ -5,6 +5,7 @@ import { setChallengeCheck, Queue } from "./core/request.js";
 import { SharedPace } from "./core/pace.js";
 import { Cache } from "./core/storage.js";
 import { GalleryDB } from "./core/gallerydb.js";
+import { ReadDB } from "./core/readdb.js";
 import { settings } from "./core/settings.js";
 import { Emitter } from "./core/events.js";
 import { FilterState } from "./core/store.js";
@@ -50,6 +51,7 @@ export function start(site, { version, build }) {
     build,
     cache: new Cache(site.id),
     galleries: new GalleryDB(site.id),
+    reading: new ReadDB(site.id),
     queue: new Queue({ ...site.queue, delay: (site.queue?.delay ?? 300) + (settings.get("queueDelay") || 0), pace: new SharedPace(site.id) }),
     events: new Emitter(),
     favIds: null,
