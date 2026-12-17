@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="128" alt="HQoL logo"></p>
+
 # HQoL
 
 Your QoL H Tools.

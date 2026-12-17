@@ -30,7 +30,7 @@ function header({ dev = false } = {}) {
     ["@description", "Your QoL H Tools"],
     ["@author", "Naieth"],
     ["@license", "AGPL-3.0-or-later"],
-    ["@icon", "https://i.imgur.com/1lihxY2.png"],
+    ["@icon", "https://raw.githubusercontent.com/naiethnorp/hqol/main/docs/logo-128.png"],
     ...sites.flatMap((s) => s.meta.matches.map((m) => ["@match", m])),
     ...sites.flatMap((s) => s.meta.connect.map((c) => ["@connect", c])),
     ...GRANTS.map((g) => ["@grant", g]),
