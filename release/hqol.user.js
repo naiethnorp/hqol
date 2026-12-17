@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.1.2
+// @version     1.1.3
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -4984,6 +4984,7 @@ html[data-hqol-reader] > body { display: none !important; }
   var GRID_SWIPE_ZONE_PX = 90;
   var GRID_SWIPE_PX = 70;
   var SCROLL_SHOW_PX = 40;
+  var DECODE_WAIT_MS = 400;
   var DEFAULT_RATIO = 1.414;
   var FITS = ["width", "height", "original"];
   var FIT_LABEL = { width: "Fit width", height: "Fit height", original: "Original" };
@@ -4995,6 +4996,8 @@ html[data-hqol-reader] > body { display: none !important; }
       this.root.host.style.cssText = "position:fixed;inset:0;z-index:2147482000;margin:0;";
       this.slots = [];
       this.segs = [];
+      this.decodes = /* @__PURE__ */ new WeakMap();
+      this.singleToken = 0;
       this.build();
     }
     mount() {
@@ -5252,9 +5255,40 @@ html[data-hqol-reader] > body { display: none !important; }
       slot.querySelector(".r-fail")?.remove();
       if (slot.dataset.status === "error") slot.append(this.failBox(i));
     }
-    renderSingle() {
+    /** Decode an image ahead of drawing it; the same promise for each image. */
+    decode(img) {
+      let p = this.decodes.get(img);
+      if (!p) {
+        p = img.decode ? img.decode().catch(() => {
+        }) : Promise.resolve();
+        this.decodes.set(img, p);
+      }
+      return p;
+    }
+    /** Decode the pages next to the current one, so turning to them doesn't flash. */
+    decodeNear() {
       const c = this.c;
+      if (c.mode !== "single") return;
+      for (const i of [c.cur + 1, c.cur - 1]) {
+        const img = c.loader.image(i);
+        if (img && c.loader.status(i) === "ok") this.decode(img);
+      }
+    }
+    renderSingle(resetScroll = false) {
       if (!this.single) return;
+      const c = this.c;
+      const token = ++this.singleToken;
+      const img = c.loader.image(c.cur);
+      const shown = this.single.querySelector(":scope > img");
+      if (img && shown && shown !== img && c.loader.status(c.cur) === "ok") {
+        const wait = new Promise((r) => setTimeout(r, DECODE_WAIT_MS));
+        Promise.race([this.decode(img), wait]).then(() => token === this.singleToken && this.fillSingle(resetScroll));
+        return;
+      }
+      this.fillSingle(resetScroll);
+    }
+    fillSingle(resetScroll) {
+      const c = this.c;
       clear(this.single);
       const i = c.cur;
       const img = c.loader.image(i);
@@ -5263,6 +5297,10 @@ html[data-hqol-reader] > body { display: none !important; }
       if (img) this.single.append(img);
       if (status === "loading") this.single.append(h("div", { class: "r-wait", text: `Loading page ${i + 1}…` }));
       if (status === "error") this.single.append(this.failBox(i));
+      if (resetScroll) {
+        this.stage.scrollTop = 0;
+        this.stage.scrollLeft = c.dir === "rtl" ? this.stage.scrollWidth : 0;
+      }
     }
     failBox(i) {
       return h(
@@ -5326,6 +5364,7 @@ html[data-hqol-reader] > body { display: none !important; }
         }
       }
       if (this.c.mode === "single" && i === this.c.cur) this.renderSingle();
+      if (this.c.mode === "single" && Math.abs(i - this.c.cur) === 1) this.decodeNear();
       if (this.c.mode === "strip") this.fillSlot(i);
       this.gridThumb(i);
     }
@@ -5368,9 +5407,8 @@ html[data-hqol-reader] > body { display: none !important; }
     showPage(fromScroll = false) {
       const c = this.c;
       if (c.mode === "single") {
-        this.renderSingle();
-        this.stage.scrollTop = 0;
-        this.stage.scrollLeft = c.dir === "rtl" ? this.stage.scrollWidth : 0;
+        this.renderSingle(true);
+        this.decodeNear();
       } else if (!fromScroll) this.scrollToSlot(c.cur);
       this.renderPos();
     }
@@ -5930,8 +5968,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.1.2";
-  var BUILD = "2026-12-17T20:36:48.413Z";
+  var VERSION = "1.1.3";
+  var BUILD = "2026-12-17T20:51:43.690Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
