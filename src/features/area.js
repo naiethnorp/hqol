@@ -9,6 +9,7 @@ import { log } from "../core/log.js";
 import { toast } from "../view/toast.js";
 
 const HIDDEN = "data-hqol-hidden";
+const WIDE = "data-hqol-wide"; // our host's parent, its max-width lifted (area.widen)
 
 export class AreaController {
   constructor(ctx, route, area, { primary, restore }) {
@@ -79,6 +80,11 @@ export class AreaController {
     const host = this.view.host;
     if (host.nextElementSibling !== container) container.before(host);
     this.hide(container);
+    if (this.area.widen && host.parentElement && host.parentElement !== this.wideEl) {
+      this.wideEl?.removeAttribute(WIDE);
+      this.wideEl = host.parentElement;
+      this.wideEl.setAttribute(WIDE, "");
+    }
     for (const sel of this.area.hide || []) document.querySelectorAll(sel).forEach((el) => this.hide(el));
   }
 
@@ -93,6 +99,8 @@ export class AreaController {
     this.unsubs?.forEach((u) => u());
     for (const el of this.hiddenEls) el.removeAttribute(HIDDEN);
     this.hiddenEls.clear();
+    this.wideEl?.removeAttribute(WIDE);
+    this.wideEl = null;
     this.view?.destroy();
   }
 

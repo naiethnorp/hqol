@@ -6,6 +6,7 @@ import { settings } from "../core/settings.js";
 
 const PAGE_CSS = `
 [data-hqol-hidden] { display: none !important; }
+[data-hqol-wide] { max-width: none !important; }
 hqol-root { display: block; }
 `;
 

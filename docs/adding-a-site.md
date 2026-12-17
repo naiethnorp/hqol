@@ -38,6 +38,7 @@ export default {
         key: "main", kind: "grid",        // grid | row
         container: ".gallery-list",       // selector or (document) => Element
         hide: [".pagination"],            // more site elements to hide
+        widen: true,                      // optional: lift max-width on the element holding our view (when the container sits in a narrow site wrapper)
         paginate: true,
         page: 1,                          // current page number
       }],

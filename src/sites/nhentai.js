@@ -234,6 +234,9 @@ export default {
       container: SEL.main,
       hide: [SEL.pagination],
       paginate: true,
+      // Search keeps the site's results header, so our grid sits in its
+      // 1200px .container: lift that cap so the grid is as wide as on home.
+      widen: true,
       page,
       ...extra,
     });
