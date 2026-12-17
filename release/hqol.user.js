@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.1.0
+// @version     1.1.1
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -653,63 +653,34 @@
   }
 
   // src/sites/nhentai-reader.js
+  var SITE_PRELOAD_MAX = 5;
+  var SITE_PRELOAD_DEFAULT = 3;
   var READER_DEFAULTS = {
     version: 2,
-    preload: 30,
+    preload: SITE_PRELOAD_DEFAULT,
     turning_behavior: "left",
     image_scaling: "fit-horizontal",
     jump_on_turn: "image",
     scroll_speed: 5,
     zoom: 100
   };
+  function fixReaderSettings(raw, defaults = READER_DEFAULTS) {
+    if (raw == null) return { ...defaults };
+    let s;
+    try {
+      s = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (s && typeof s.preload === "number" && s.preload > SITE_PRELOAD_MAX) return { ...s, preload: SITE_PRELOAD_DEFAULT };
+    return null;
+  }
   function ensureReaderDefaults(defaults = READER_DEFAULTS) {
     try {
-      if (localStorage.getItem("reader") == null) localStorage.setItem("reader", JSON.stringify(defaults));
+      const fixed = fixReaderSettings(localStorage.getItem("reader"), defaults);
+      if (fixed) localStorage.setItem("reader", JSON.stringify(fixed));
     } catch {
     }
-  }
-  function storedPreload() {
-    try {
-      return JSON.parse(localStorage.getItem("reader") || "{}").preload;
-    } catch {
-      return void 0;
-    }
-  }
-  function findPreloadSelect(root2) {
-    return [...root2.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "0" && /disabled/i.test(o.textContent)));
-  }
-  function watchReaderSettings() {
-    const fix = () => {
-      const sel = findPreloadSelect(document);
-      const want = storedPreload();
-      if (!sel || want == null) return;
-      const v = String(want);
-      if (![...sel.options].some((o) => o.value === v)) {
-        const opt = document.createElement("option");
-        opt.value = v;
-        opt.textContent = `${v} pages`;
-        opt.dataset.hqol = "1";
-        sel.append(opt);
-      }
-      const apply = () => {
-        if (sel.value !== v && !sel.dataset.hqolTouched) {
-          sel.value = v;
-          [...sel.options].forEach((o) => o.selected = o.value === v);
-        }
-      };
-      apply();
-      requestAnimationFrame(apply);
-      setTimeout(apply, 150);
-      if (!sel.dataset.hqolWatch) {
-        sel.dataset.hqolWatch = "1";
-        sel.addEventListener("change", () => sel.dataset.hqolTouched = "1");
-      }
-    };
-    const obs = new MutationObserver(() => {
-      if (document.querySelector(".ui-modal select")) fix();
-    });
-    obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
   }
 
   // src/core/highlight.js
@@ -1064,7 +1035,6 @@
     /** Site extras per page. Returns a cleanup function. */
     onPage(ctx, route) {
       ensureReaderDefaults();
-      if (route.type === "reader") return watchReaderSettings();
       return null;
     },
     reader: {
@@ -2189,8 +2159,9 @@
       tx.onabort = () => rej(tx.error);
     });
   }
-  var ReadDB = class {
-    constructor(site2, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE } = {}) {
+  var ReadDB = class extends Emitter {
+    constructor(site2, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE, broadcast = typeof BroadcastChannel === "function" } = {}) {
+      super();
       this.site = site2;
       this.idb = idb;
       this.now = now;
@@ -2198,6 +2169,36 @@
       this.map = /* @__PURE__ */ new Map();
       this.db = null;
       this._loading = null;
+      this.channel = null;
+      if (broadcast) {
+        try {
+          this.channel = new BroadcastChannel(`hqol-read:${site2}`);
+          this.channel.onmessage = (e) => this._remote(e.data);
+        } catch {
+          this.channel = null;
+        }
+      }
+    }
+    /** A change made in another tab (already stored): take it into memory. */
+    _remote(msg) {
+      if (!msg) return;
+      if (msg.clear) {
+        this.map.clear();
+        this.emit("change", { all: true });
+      } else if (msg.id) {
+        this.map.set(String(msg.id), { page: msg.page, pages: msg.pages, at: msg.at });
+        this.emit("change", { id: String(msg.id) });
+      }
+    }
+    _post(msg) {
+      try {
+        this.channel?.postMessage(msg);
+      } catch {
+      }
+    }
+    close() {
+      this.channel?.close();
+      this.channel = null;
     }
     /** Load this site's progress into memory (once). */
     load() {
@@ -2231,23 +2232,29 @@
       await this.load();
       const rec = { page, pages, at: this.now() };
       this.map.set(String(id), rec);
-      if (!this.db) return;
-      try {
-        const tx = this.db.transaction(STORE3, "readwrite");
-        tx.objectStore(STORE3).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
-        await done(tx);
-      } catch (e) {
-        log.debug("reading progress write failed", e?.message);
+      this.emit("change", { id: String(id) });
+      if (this.db) {
+        try {
+          const tx = this.db.transaction(STORE3, "readwrite");
+          tx.objectStore(STORE3).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
+          await done(tx);
+        } catch (e) {
+          log.debug("reading progress write failed", e?.message);
+        }
       }
+      this._post({ id: String(id), ...rec });
     }
     /** Forget this site's progress. */
     async clear() {
       await this.load();
       this.map.clear();
-      if (!this.db) return;
-      const tx = this.db.transaction(STORE3, "readwrite");
-      tx.objectStore(STORE3).delete(IDBKeyRange.bound(`${this.site}:`, `${this.site}:￿`));
-      await done(tx);
+      this.emit("change", { all: true });
+      if (this.db) {
+        const tx = this.db.transaction(STORE3, "readwrite");
+        tx.objectStore(STORE3).delete(IDBKeyRange.bound(`${this.site}:`, `${this.site}:￿`));
+        await done(tx);
+      }
+      this._post({ clear: true });
     }
   };
   function progressLabel(rec, pages) {
@@ -4605,7 +4612,9 @@ html[data-hqol-reader] > body { display: none !important; }
       this.keepAlive = setInterval(() => this.place(), 700);
       this.unsubs = [
         ctx.filter.on("change", () => this.primary && ctx.saveView()),
-        ctx.events.on("favs", () => this.applyFavs())
+        ctx.events.on("favs", () => this.applyFavs()),
+        ...ctx.reading ? [ctx.reading.on("change", (c) => this.applyRead(c))] : [],
+        settings.on("change", ({ key }) => (key === "readerRemember" || key === "*") && ctx.reading && this.applyRead({ all: true }))
       ];
       await this.loadPage(this.store.pageLoaded, true);
       const want = this.restore?.p;
@@ -4709,6 +4718,15 @@ html[data-hqol-reader] > body { display: none !important; }
       for (const it of this.store.items.values()) {
         const fav = ids.has(it.id);
         if (it.fav !== fav && !(this.route.favoritesPage && it.fav)) this.store.update(it.id, { fav });
+      }
+    }
+    /** Reading progress changed (here or in another tab): update those cards. */
+    applyRead({ id, all } = {}) {
+      const on = settings.get("readerRemember");
+      const ids = all ? [...this.store.items.keys()] : id && this.store.items.has(id) ? [id] : [];
+      for (const k of ids) {
+        const read = on ? this.ctx.reading.get(k) : null;
+        if (JSON.stringify(read) !== JSON.stringify(this.store.items.get(k).read || null)) this.store.update(k, { read });
       }
     }
     /** Background info fetch for every item that needs it. */
@@ -5795,8 +5813,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.1.0";
-  var BUILD = "2026-12-17T19:49:30.032Z";
+  var VERSION = "1.1.1";
+  var BUILD = "2026-12-17T20:05:08.388Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
