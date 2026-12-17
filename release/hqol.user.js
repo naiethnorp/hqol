@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.0.0
+// @version     1.0.1
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -261,8 +261,10 @@
     return text;
   }
   var Queue = class extends Emitter {
-    constructor({ concurrency = 2, delay = 300, retries = 3, backoff = 1500 } = {}) {
+    /** pace: a SharedPace, so the spacing and 429 pauses count across tabs. */
+    constructor({ concurrency = 2, delay = 300, retries = 3, backoff = 1500, pace = null } = {}) {
       super();
+      this.pace = pace;
       this.concurrency = concurrency;
       this.delay = delay;
       this.retries = retries;
@@ -345,7 +347,7 @@
       this.pending.sort((a, b) => b.priority - a.priority);
     }
     _pauseOf(bucket) {
-      const until = this.paused.get(bucket) || 0;
+      const until = Math.max(this.paused.get(bucket) || 0, this.pace?.pauseOf(bucket) || 0);
       return until > Date.now() ? until : 0;
     }
     /** Next runnable task (its bucket isn't paused), or the time to wait. */
@@ -367,7 +369,12 @@
           const spacing = this.lastStart + this.delay - Date.now();
           if (spacing > 0) await sleep(spacing);
           if (!this.pending.length) break;
-          const next = this._next();
+          let next = this._next();
+          if (next.index != null && this.pace) {
+            await this.pace.claim(this.delay);
+            if (this.solving || !this.pending.length) continue;
+            next = this._next();
+          }
           if (next.index == null) {
             clearTimeout(this._wake);
             this._wake = setTimeout(() => this._pump(), Math.max(50, next.wait));
@@ -403,6 +410,7 @@
         if (err.status === 429) {
           const pause = Math.max(err.retryAfter || 0, this.backoff * 2 ** task.attempts);
           this.paused.set(task.bucket, Date.now() + pause);
+          this.pace?.pause(task.bucket, Date.now() + pause);
           this.emit("ratelimit", { bucket: task.bucket, ms: pause });
         }
         if (err.retryable && task.attempts < task.retries && this._live(task)) {
@@ -1403,6 +1411,46 @@
       log.warn("xhr hook failed", e);
     }
   }
+
+  // src/core/pace.js
+  var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  var SharedPace = class {
+    constructor(name, { storage = globalThis.localStorage, locks = globalThis.navigator?.locks } = {}) {
+      this.key = `hqol:${name}:pace`;
+      this.storage = storage;
+      this.locks = locks;
+    }
+    _get(k) {
+      try {
+        return Number(this.storage?.getItem(`${this.key}:${k}`)) || 0;
+      } catch {
+        return 0;
+      }
+    }
+    _set(k, v) {
+      try {
+        this.storage?.setItem(`${this.key}:${k}`, String(v));
+      } catch {
+      }
+    }
+    /** Wait until `delay` ms have passed since the last start in any tab, then take the slot. */
+    claim(delay) {
+      const take = async () => {
+        const wait = this._get("next") - Date.now();
+        if (wait > 0) await sleep2(Math.min(wait, delay));
+        this._set("next", Date.now() + delay);
+      };
+      return this.locks ? this.locks.request(this.key, take) : take();
+    }
+    /** The time the bucket's pause ends, or 0 if it isn't paused. */
+    pauseOf(bucket) {
+      const until = this._get(`pause:${bucket}`);
+      return until > Date.now() ? until : 0;
+    }
+    pause(bucket, until) {
+      if (until > this._get(`pause:${bucket}`)) this._set(`pause:${bucket}`, until);
+    }
+  };
 
   // src/core/storage.js
   var CACHE_VERSION = 2;
@@ -3584,7 +3632,7 @@ hqol-root { display: block; }
       build,
       cache: new Cache(site2.id),
       galleries: new GalleryDB(site2.id),
-      queue: new Queue({ ...site2.queue, delay: (site2.queue?.delay ?? 300) + (settings.get("queueDelay") || 0) }),
+      queue: new Queue({ ...site2.queue, delay: (site2.queue?.delay ?? 300) + (settings.get("queueDelay") || 0), pace: new SharedPace(site2.id) }),
       events: new Emitter(),
       favIds: null,
       page: null,
@@ -3743,8 +3791,8 @@ hqol-root { display: block; }
   }
 
   // src/main.js
-  var VERSION = "1.0.0";
-  var BUILD = "2026-12-17T15:12:40.053Z";
+  var VERSION = "1.0.1";
+  var BUILD = "2026-12-17T15:30:54.060Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
