@@ -252,7 +252,8 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .ov.br { bottom: 6px; right: 6px; }
 
 .chip {
-  background: var(--chip);
+  --chip-bg: var(--chip);
+  background: var(--chip-bg);
   color: #fff;
   border-radius: 4px;
   padding: 1px 6px;
@@ -261,15 +262,28 @@ label.check input { accent-color: var(--accent); margin: 0; }
   line-height: 16px;
   white-space: nowrap;
 }
-.chip.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
+.chip.warn { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
 .chip.warn.off { opacity: 0.55; }
-.chip.warn.plain { background: rgba(0, 0, 0, 0.6); }
+.chip.warn.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
 /* image code: fixed small size, whatever the image is */
 .chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
 .chip.warn.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
-.chip.code { background: var(--accent); }
-/* On the cover: highlight and ticked-tag chips slightly see-through. */
-.card .ov.tl .chip { opacity: 0.8; }
+.chip.code { --chip-bg: var(--accent); }
+/* On the cover (highlight and ticked-tag chips, page count): background at
+   70%, text / emoji / image at 90%. Opacity covers both, so the background
+   moves to a layer behind at 0.7 / 0.9 of the chip's 0.9. */
+.card .ov.tl .chip,
+.card .ov.bl .chip { position: relative; z-index: 0; background: none; opacity: 0.9; }
+.card .ov.tl .chip::before,
+.card .ov.bl .chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--chip-bg);
+  opacity: 0.7778;
+}
 .card .ov.tl .chip.warn.off { opacity: 0.55; }
 .chip.lang { text-transform: uppercase; font-weight: 600; }
 .chip.lang.flag {
