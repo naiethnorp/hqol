@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.0.4
+// @version     1.1.0
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -226,7 +226,7 @@
       text = await res.text();
     } else {
       ({ status, text, retryAfter } = await new Promise((resolve, reject) => {
-        const req3 = gmXhr({
+        const req4 = gmXhr({
           url: abs,
           method,
           headers,
@@ -239,7 +239,7 @@
           ontimeout: () => reject(new RequestError("timeout", { kind: "network", url: abs }))
         });
         signal?.addEventListener("abort", () => {
-          req3?.abort?.();
+          req4?.abort?.();
           reject(new RequestError("aborted", { kind: "aborted", url: abs }));
         });
       }));
@@ -799,18 +799,19 @@
   function waitFor2(test, ms) {
     if (test()) return Promise.resolve();
     return new Promise((resolve) => {
-      const done = () => {
+      const done2 = () => {
         obs.disconnect();
         clearTimeout(timer);
         resolve();
       };
-      const obs = new MutationObserver(() => test() && done());
+      const obs = new MutationObserver(() => test() && done2());
       obs.observe(document.documentElement, { childList: true, subtree: true });
-      const timer = setTimeout(done, ms);
+      const timer = setTimeout(done2, ms);
     });
   }
   var TAG_ROUTES = ["tag", "artist", "character", "parody", "group", "language", "category"];
   var THUMB_SERVERS = ["https://t1.nhentai.net", "https://t2.nhentai.net", "https://t3.nhentai.net", "https://t4.nhentai.net"];
+  var IMAGE_SERVERS = ["https://i1.nhentai.net", "https://i2.nhentai.net", "https://i3.nhentai.net", "https://i4.nhentai.net"];
   var LANG_SKIP = /* @__PURE__ */ new Set(["translated", "rewrite"]);
   var TAG_CHUNK = 100;
   var FAV_PAGE_LIMIT = 200;
@@ -899,6 +900,30 @@
       status: "ok"
     };
   }
+  function serverUrls(servers, id, path) {
+    const n = servers.length;
+    const first = Number(id) % n;
+    return servers.map((_, i) => `${servers[(first + i) % n]}/${path}`);
+  }
+  function readerFromGallery(g) {
+    const id = String(g.id);
+    return {
+      title: g.title?.english || g.title?.pretty || g.title?.japanese || `#${id}`,
+      gallery: `/g/${id}/`,
+      dir: null,
+      pages: (g.pages || []).map((p, i) => {
+        const [src, ...alts] = serverUrls(IMAGE_SERVERS, id, p.path);
+        return {
+          href: `/g/${id}/${p.number || i + 1}/`,
+          src,
+          alts,
+          w: p.width || null,
+          h: p.height || null,
+          thumb: p.thumbnail ? serverUrls(THUMB_SERVERS, id, p.thumbnail)[0] : null
+        };
+      })
+    };
+  }
   function thumbUrls(id, path) {
     const n = THUMB_SERVERS.length;
     const first = Number(id) % n;
@@ -973,7 +998,7 @@
       const path = loc.pathname.replace(/\/+$/, "") || "/";
       const page = currentPage(loc);
       let m;
-      if (m = path.match(/^\/g\/(\d+)\/(\d+)$/)) return { type: "reader", galleryId: m[1], areas: [] };
+      if (m = path.match(/^\/g\/(\d+)\/(\d+)$/)) return { type: "reader", galleryId: m[1], page: parseInt(m[2], 10), areas: [] };
       if (m = path.match(/^\/g\/(\d+)$/)) {
         return {
           type: "gallery",
@@ -1042,6 +1067,15 @@
       if (route.type === "reader") return watchReaderSettings();
       return null;
     },
+    reader: {
+      // Four image servers: one that's slow for a page gets swapped for the next.
+      stallMs: 1e4,
+      async load(ctx, route) {
+        const url = `${API}/galleries/${route.galleryId}`;
+        const g = embeddedApi(ctx.liveDocument, url) || await ctx.queue.add(() => api(url), { priority: 95, key: `g:${route.galleryId}` });
+        return readerFromGallery(g);
+      }
+    },
     async fetchInfo(ctx, item) {
       const g = await ctx.queue.add(() => api(`${API}/galleries/${item.id}`), { priority: 60, key: `g:${item.id}` });
       return itemFromGallery(g);
@@ -1062,15 +1096,24 @@
           if (p > 1) await new Promise((r) => setTimeout(r, 4e3));
           const data = await ctx.queue.add(() => api(`${API}/favorites?page=${p}`), { priority: 5, bucket: "favorites", retries: 0, keep: true });
           for (const e of data.result || []) ids.add(String(e.id));
-          const done = p >= (data.num_pages || 1);
-          onPage?.({ ids, page: p + 1, done });
-          if (done) break;
+          const done2 = p >= (data.num_pages || 1);
+          onPage?.({ ids, page: p + 1, done: done2 });
+          if (done2) break;
         }
         return ids;
       },
       async check(ctx, id) {
         const r = await ctx.queue.add(() => api(`${API}/galleries/${id}/favorite`), { priority: 70, bucket: "favorites", retries: 0 });
         return !!r.favorited;
+      },
+      /** Add (on) or remove a favorite. Returns the new state. */
+      async set(ctx, id, on) {
+        await ctx.queue.add(() => api(`${API}/galleries/${id}/favorite`, { method: on ? "POST" : "DELETE", type: "text" }), {
+          priority: 99,
+          bucket: "favorites",
+          retries: 0
+        });
+        return on;
       },
       /** Site request -> { id, fav? } when it changes a favorite. */
       watch(url, method) {
@@ -1142,6 +1185,60 @@
     if (star) out.fav = star.getAttribute("data-starred") === "true";
     return out;
   }
+  function decodeReaderData(b64, hostname) {
+    const raw = atob(b64);
+    const n = Math.min(hostname.length, 64);
+    let s = "";
+    for (let i = 0; i < raw.length; i++) s += i < n ? String.fromCharCode(raw.charCodeAt(i) ^ hostname.charCodeAt(i)) : raw[i];
+    const primes = [];
+    const sieve = [];
+    for (let i = 2; primes.length < 16; i++) {
+      if (sieve[i]) continue;
+      primes.push(i);
+      for (let j = i << 1; j <= 256; j += i) sieve[j] = true;
+    }
+    let c = 0;
+    for (let i = 0; i < 64; i++) {
+      c ^= s.charCodeAt(i);
+      for (let b = 0; b < 8; b++) c = c & 1 ? c >>> 1 ^ 12 : c >>> 1;
+    }
+    const step = primes[c & 7];
+    const S = Array.from({ length: 256 }, (_, i) => i);
+    for (let i = 0, j = 0; i < 256; i++) {
+      j = (j + S[i] + s.charCodeAt(i % 64)) % 256;
+      [S[i], S[j]] = [S[j], S[i]];
+    }
+    const out = [];
+    for (let k = 0, i = 0, j = 0, b = 0, a = 0; k + 64 < s.length; k++) {
+      i = (i + step) % 256;
+      j = (b + S[(j + S[i]) % 256]) % 256;
+      b = (b + i + S[i]) % 256;
+      [S[i], S[j]] = [S[j], S[i]];
+      a = S[(j + S[(i + S[(a + b) % 256]) % 256]) % 256];
+      out.push(s.charCodeAt(k + 64) ^ a);
+    }
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(out)));
+  }
+  function parseReader(doc, id, hostname = "hentainexus.com") {
+    for (const sc of doc.querySelectorAll("script:not([src])")) {
+      const m = sc.textContent.match(/initReader\(\s*"([A-Za-z0-9+/=]+)"\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*\d+\s*,\s*(\{[^}]*\})/);
+      if (!m) continue;
+      const data = decodeReaderData(m[1], hostname);
+      let title = "";
+      let opts = {};
+      try {
+        title = JSON.parse(m[2]).replace(/\s*::\s*HentaiNexus\s*$/, "");
+        opts = JSON.parse(m[3]);
+      } catch {
+      }
+      const pages = data.filter((p) => p.image_source || p.image_avif || p.image_fallback).map((p) => {
+        const urls = [p.image_source, p.image_avif, p.image_fallback].filter(Boolean);
+        return { href: `/read/${id}/${p.url_label}`, label: p.url_label, src: urls[0], alts: urls.slice(1), w: null, h: null, thumb: null };
+      });
+      return { title, gallery: `/view/${id}`, dir: opts.direction === "rtl" ? "rtl" : opts.direction === "ltr" ? "ltr" : null, pages };
+    }
+    return null;
+  }
   function pagedList(path) {
     const m = path.match(/^(\/favorites)?(?:\/page\/(\d+))?$/);
     return m ? { prefix: m[1] || "", page: parseInt(m[2] || "1", 10) } : null;
@@ -1171,7 +1268,7 @@
       const path = loc.pathname.replace(/\/+$/, "") || "/";
       let m;
       if (m = path.match(/^\/view\/(\d+)$/)) return { type: "gallery", galleryId: m[1], areas: [] };
-      if (m = path.match(/^\/read\/(\d+)/)) return { type: "reader", galleryId: m[1], areas: [] };
+      if (m = path.match(/^\/read\/(\d+)(?:\/(\d+))?$/)) return { type: "reader", galleryId: m[1], page: parseInt(m[2] || "1", 10), areas: [] };
       const container = `section.section > .container ${SEL2.grid}`;
       const list = pagedList(path === "/" ? "" : path);
       if (list) {
@@ -1206,6 +1303,14 @@
     pageHref(loc, n) {
       return listUrl(loc, n);
     },
+    reader: {
+      async load(ctx, route) {
+        const doc = ctx.liveDocument || await ctx.queue.add(() => request(`/read/${route.galleryId}`, { type: "doc" }), { priority: 95 });
+        const r = parseReader(doc, route.galleryId, location.hostname);
+        if (!r?.pages.length) throw new Error("no pages found on the reader page");
+        return r;
+      }
+    },
     favorites: {
       available: loggedIn,
       /** Pages through /favorites/page/N (30 per page). */
@@ -1222,15 +1327,22 @@
           if (!/^Favorites\b/.test(doc.title || "")) return null;
           const { items, last } = parseList(doc, location.href);
           for (const it of items) ids.add(it.id);
-          const done = p >= last || !items.length;
-          onPage?.({ ids, page: p + 1, done });
-          if (done) break;
+          const done2 = p >= last || !items.length;
+          onPage?.({ ids, page: p + 1, done: done2 });
+          if (done2) break;
         }
         return ids;
       },
       async check(ctx, id) {
         const doc = await ctx.queue.add(() => request(`/view/${id}`, { type: "doc" }), { priority: 70, key: `g:${id}` });
         return parseGallery(doc).fav;
+      },
+      /** The site's star toggles: post, and post again if it landed on the wrong side. */
+      async set(ctx, id, on) {
+        const star = () => ctx.queue.add(() => request(`/ajax/star/${id}`, { method: "POST", type: "json" }), { priority: 99, bucket: "favorites", retries: 0 });
+        let r = await star();
+        if (!!r.starred !== on) r = await star();
+        return !!r.starred;
       },
       watch(url, method) {
         const m = url.match(/\/ajax\/star\/(\d+)/);
@@ -1256,7 +1368,7 @@
       f.src = url;
       let sawChallenge = false;
       const started = Date.now();
-      const done = (ok) => {
+      const done2 = (ok) => {
         clearInterval(timer);
         f.remove();
         log.debug("challenge", ok ? "passed" : "not passed", `${Date.now() - started}ms`);
@@ -1270,8 +1382,8 @@
           title = null;
         }
         if (title && isChallengeTitle(title)) sawChallenge = true;
-        else if (sawChallenge || title && f.contentDocument?.readyState === "complete") done(true);
-        if (Date.now() - started > timeout) done(false);
+        else if (sawChallenge || title && f.contentDocument?.readyState === "complete") done2(true);
+        if (Date.now() - started > timeout) done2(false);
       }, 400);
       (document.body || document.documentElement).append(f);
     });
@@ -1369,6 +1481,25 @@
     if (language) out.language = language;
     return out;
   }
+  function parseReader2(doc, id) {
+    const links = [...doc.querySelectorAll("a[data-reader-preview][data-src]")];
+    if (!links.length) return null;
+    const pages = links.map((a) => ({
+      n: intFrom(a.getAttribute("data-reader-preview")),
+      href: a.getAttribute("href") || `/g/${id}/read/${a.getAttribute("data-reader-preview")}`,
+      src: a.getAttribute("data-src"),
+      alts: [],
+      w: intFrom(a.getAttribute("data-width")),
+      h: intFrom(a.getAttribute("data-height")),
+      thumb: null
+    })).sort((x, y) => x.n - y.n);
+    const dir = doc.querySelector("k-reader")?.getAttribute("data-direction");
+    const title = (doc.querySelector("title")?.textContent || "").replace(/\s*-\s*Koakuma\s*$/, "").trim();
+    return { title, gallery: `/g/${id}`, dir: dir === "rtl" || dir === "ltr" ? dir : null, pages };
+  }
+  function csrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+  }
   var koakuma_default = {
     id: "koakuma",
     name: "Koakuma",
@@ -1390,7 +1521,7 @@
       const path = loc.pathname.replace(/\/+$/, "") || "/";
       let m;
       if (m = path.match(/^\/g\/(\d+)$/)) return { type: "gallery", galleryId: m[1], areas: [] };
-      if (m = path.match(/^\/g\/(\d+)\/.+/)) return { type: "reader", galleryId: m[1], areas: [] };
+      if (m = path.match(/^\/g\/(\d+)\/read\/(\d+)$/)) return { type: "reader", galleryId: m[1], page: parseInt(m[2], 10), areas: [] };
       const page = parseInt(new URLSearchParams(loc.search).get("page") || "1", 10) || 1;
       const list = (extra = {}) => ({
         type: "list",
@@ -1438,6 +1569,17 @@
     pageHref(loc, n) {
       return withParam(loc, "page", n);
     },
+    reader: {
+      // A daily Cloudflare "Quick check" page comes first at the same URL: leave it
+      // alone. Passing it loads the real reader, a new page.
+      ready: (doc) => !!doc.querySelector("a[data-reader-preview]"),
+      async load(ctx, route) {
+        const doc = ctx.liveDocument || await ctx.queue.add(() => request(`/g/${route.galleryId}/read/1`, { type: "doc" }), { priority: 95 });
+        const r = parseReader2(doc, route.galleryId);
+        if (!r) throw new Error("the reader isn't open yet (Quick check)");
+        return r;
+      }
+    },
     favorites: {
       available: () => true,
       async loadAll(ctx) {
@@ -1464,6 +1606,20 @@
           if (e.status === 404) return false;
           throw e;
         }
+      },
+      async set(ctx, id, on) {
+        const headers = { "X-CSRF-Token": csrfToken(), "Content-Type": "application/vnd.api+json" };
+        const opts = on ? {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ data: { type: "favorites", relationships: { gallery: { data: { type: "galleries", id: String(id) } } } } })
+        } : { method: "DELETE", headers };
+        await ctx.queue.add(() => jsonApi(on ? "/api/v1/me/favorites" : `/api/v1/me/favorites/${id}`, { ...opts, type: "text" }), {
+          priority: 99,
+          bucket: "favorites",
+          retries: 0
+        });
+        return on;
       },
       watch(url, method) {
         if (method === "GET") return null;
@@ -2009,9 +2165,101 @@
     }
   };
 
+  // src/core/readdb.js
+  var DB_NAME3 = "hqol-read";
+  var STORE3 = "read";
+  var MAX_PER_SITE = 1e4;
+  var req3 = (r) => new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  function openDb3(idb) {
+    return new Promise((resolve, reject) => {
+      const r = idb.open(DB_NAME3, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE3, { keyPath: "k" });
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.onblocked = () => reject(new Error("IndexedDB blocked"));
+    });
+  }
+  function done(tx) {
+    return new Promise((res, rej) => {
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
+    });
+  }
+  var ReadDB = class {
+    constructor(site2, { idb = globalThis.indexedDB, now = Date.now, max = MAX_PER_SITE } = {}) {
+      this.site = site2;
+      this.idb = idb;
+      this.now = now;
+      this.max = max;
+      this.map = /* @__PURE__ */ new Map();
+      this.db = null;
+      this._loading = null;
+    }
+    /** Load this site's progress into memory (once). */
+    load() {
+      return this._loading || (this._loading = this._load());
+    }
+    async _load() {
+      try {
+        if (!this.idb) throw new Error("no IndexedDB");
+        this.db = await openDb3(this.idb);
+        const range = IDBKeyRange.bound(`${this.site}:`, `${this.site}:￿`);
+        const recs = await req3(this.db.transaction(STORE3).objectStore(STORE3).getAll(range));
+        recs.sort((a, b) => b.at - a.at);
+        for (const r of recs.slice(0, this.max)) this.map.set(r.id, { page: r.page, pages: r.pages, at: r.at });
+        const old = recs.slice(this.max);
+        if (old.length) {
+          const tx = this.db.transaction(STORE3, "readwrite");
+          for (const r of old) tx.objectStore(STORE3).delete(r.k);
+          await done(tx);
+        }
+      } catch (e) {
+        log.debug("reading progress: IndexedDB unavailable, keeping it in memory", e?.message);
+        this.db = null;
+      }
+      return this.map;
+    }
+    /** { page, pages, at } or null. Call after load(). */
+    get(id) {
+      return this.map.get(String(id)) || null;
+    }
+    async set(id, page, pages) {
+      await this.load();
+      const rec = { page, pages, at: this.now() };
+      this.map.set(String(id), rec);
+      if (!this.db) return;
+      try {
+        const tx = this.db.transaction(STORE3, "readwrite");
+        tx.objectStore(STORE3).put({ k: `${this.site}:${id}`, site: this.site, id: String(id), ...rec });
+        await done(tx);
+      } catch (e) {
+        log.debug("reading progress write failed", e?.message);
+      }
+    }
+    /** Forget this site's progress. */
+    async clear() {
+      await this.load();
+      this.map.clear();
+      if (!this.db) return;
+      const tx = this.db.transaction(STORE3, "readwrite");
+      tx.objectStore(STORE3).delete(IDBKeyRange.bound(`${this.site}:`, `${this.site}:￿`));
+      await done(tx);
+    }
+  };
+  function progressLabel(rec, pages) {
+    if (!rec?.page) return null;
+    const total = pages || rec.pages;
+    if (total && rec.page >= total) return { text: `✓ ${total}p`, done: true };
+    return { text: total ? `${rec.page}/${total}` : `p${rec.page}`, done: false };
+  }
+
   // src/core/settings.js
   var KEY = "settings";
-  var SETTINGS_VERSION = 2;
+  var SETTINGS_VERSION = 3;
   var DEFAULTS = {
     version: SETTINGS_VERSION,
     enabled: true,
@@ -2026,7 +2274,6 @@
     hoverPreview: true,
     hoverDelay: 350,
     infiniteScroll: false,
-    autoRemove: false,
     panelOpen: false,
     shortcuts: true,
     keys: {
@@ -2035,12 +2282,25 @@
       hide: "x",
       panel: "t",
       load: "l",
-      remove: "r",
       prev: "ArrowLeft",
       next: "ArrowRight",
       view: "v",
-      settings: "s"
+      settings: "s",
+      readerMode: "m",
+      readerFit: "f",
+      readerGrid: "g",
+      readerBack: "b"
     },
+    readerMode: "single",
+    // single | strip
+    readerFit: "auto",
+    // auto (height for single, width for strip) | width | height | original
+    readerDir: "auto",
+    // auto (the site's) | ltr | rtl
+    readerPreload: 20,
+    // pages loaded ahead
+    readerRemember: true,
+    // keep the last page read per gallery (continue, "12/42" on cards)
     sort: "default",
     // default | pages-asc | pages-desc | warn-first | fav-first
     galleryDays: 30,
@@ -2073,8 +2333,10 @@
   function fromStored(stored) {
     const data = merge(DEFAULTS, stored || {});
     for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
+    for (const k of Object.keys(data.keys)) if (!(k in DEFAULTS.keys)) delete data.keys[k];
     const from = stored?.version || 1;
     if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
+    if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
     data.version = SETTINGS_VERSION;
     return data;
   }
@@ -2222,7 +2484,6 @@
       super();
       this.items = /* @__PURE__ */ new Map();
       this.order = [];
-      this.removed = /* @__PURE__ */ new Set();
       this.pageFirst = 1;
       this.pageLoaded = 1;
       this.pageMax = 1;
@@ -2230,7 +2491,7 @@
       this._counts = {};
     }
     emit(event, data) {
-      if (event === "add" || event === "update" || event === "remove") this.rev++;
+      if (event === "add" || event === "update") this.rev++;
       return super.emit(event, data);
     }
     _cached(name, fn) {
@@ -2244,7 +2505,7 @@
     add(items) {
       const added = [];
       for (const it of items) {
-        if (this.items.has(it.id) || this.removed.has(it.id)) continue;
+        if (this.items.has(it.id)) continue;
         this.items.set(it.id, it);
         this.order.push(it.id);
         added.push(it);
@@ -2257,20 +2518,6 @@
       if (!it) return;
       Object.assign(it, patch);
       this.emit("update", it);
-    }
-    remove(ids) {
-      const gone = [];
-      for (const id of ids) {
-        if (!this.items.has(id)) continue;
-        this.items.delete(id);
-        this.removed.add(id);
-        gone.push(id);
-      }
-      if (gone.length) {
-        this.order = this.order.filter((id) => this.items.has(id));
-        this.emit("remove", gone);
-      }
-      return gone;
     }
     list() {
       return this.order.map((id) => this.items.get(id));
@@ -2443,14 +2690,18 @@ a { color: inherit; }
 }
 
 /* ---------- toolbar ---------- */
+/* One row everywhere: the area is a size container, and the @container rules
+   below shorten the toolbar as the area narrows. */
+.area { container: area / inline-size; }
 .toolbar {
   position: sticky;
   top: 0;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px 10px;
+  min-width: 0;
   padding: 8px;
   margin: -2px -4px 10px;
   background: var(--bg-2);
@@ -2495,6 +2746,67 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .progress { position: relative; width: 90px; height: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
 .progress > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); transition: width 0.2s; }
 .progress[hidden] { display: none; }
+
+.toolbar > * { flex-shrink: 0; }
+.toolbar .ic { display: none; }
+.toolbar .seg button { display: inline-flex; align-items: center; gap: 4px; }
+.toolbar .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.85em; font-weight: 700; }
+.toolbar .count[hidden] { display: none; }
+.toolbar .sort { position: relative; display: inline-flex; align-items: center; padding: 0; }
+.toolbar .btn, .toolbar .seg, .toolbar .num, .toolbar label.check { box-sizing: border-box; height: 30px; }
+.toolbar .btn { display: inline-flex; align-items: center; }
+.toolbar .sort .ic { line-height: 1; }
+.toolbar .sort select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 6px; cursor: pointer; }
+.toolbar .sort select option { background: var(--bg-2); color: var(--fg); }
+.toolbar .wide { display: contents; }
+.toolbar .stats.short, .toolbar .more { display: none; }
+.toolbar .stats.short { cursor: default; }
+.toolbar .stats.full { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.menu[hidden] { display: none; }
+.menu-head { padding: 4px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-head .brand { display: block; }
+.menu-head .stats { display: block; margin-top: 4px; white-space: normal; font-weight: 400; }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 8px; border-radius: 6px; color: var(--fg); }
+.menu-row.item { appearance: none; border: 0; background: transparent; font: inherit; cursor: pointer; justify-content: flex-start; text-align: left; }
+.menu-row.item:hover { background: var(--bg-3); }
+.menu-row.item kbd { margin-left: auto; color: var(--fg-3); font: inherit; font-size: 0.85em; }
+.menu-row label.check { color: var(--fg); }
+
+/* Medium: short stats; extras go into the ⋯ menu. */
+@container area (max-width: 1180px) {
+  .toolbar .wide, .toolbar .stats.full { display: none; }
+  .toolbar .stats.short, .toolbar .more { display: inline-block; }
+}
+/* Narrow (phones): icons instead of labels, no brand. */
+@container area (max-width: 720px) {
+  .toolbar { gap: 5px; padding: 6px; }
+  .toolbar > .brand { display: none; }
+  .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }
+  .toolbar .count { margin-left: 4px; padding: 0 4px; }
+  .toolbar .seg .lbl, .toolbar .load .lbl { display: none; }
+  .toolbar .seg .ic, .toolbar .load .ic { display: inline; }
+  .toolbar .sort .ic { display: inline; padding: 4px 8px; }
+  .toolbar .sort select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+  .toolbar .progress { width: 36px; }
+  .toolbar .btn { padding: 4px 8px; }
+}
+/* Very narrow: the stats live only in the ⋯ menu. */
+@container area (max-width: 380px) {
+  .toolbar .stats.short { display: none; }
+}
 
 /* ---------- panel ---------- */
 .panel {
@@ -2812,6 +3124,100 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .hl-color { display: flex; align-items: center; gap: 2px; }
 .hl-preview { display: flex; justify-content: flex-start; }
 .hl-row .x { font-size: 16px; }
+
+/* ---------- reader ---------- */
+:host([data-kind="reader"]) { margin: 0; height: 100%; }
+.reader { position: absolute; inset: 0; background: #0e0f12; color: var(--fg); overflow: hidden; }
+.reader { user-select: none; }
+
+.r-stage { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; }
+.r-page { min-width: 100%; min-height: 100%; display: flex; position: relative; }
+.r-page > img { display: block; margin: auto; }
+.reader[data-fit="height"] .r-page > img { max-width: 100%; max-height: 100vh; max-height: 100dvh; }
+.reader[data-fit="width"] .r-page > img { width: 100%; height: auto; }
+.reader[data-fit="original"] .r-page > img { max-width: none; max-height: none; }
+.r-page[data-status="loading"] > img { min-width: 40px; min-height: 40px; }
+
+.r-strip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
+.r-slot { position: relative; background: #17181c; width: 100%; max-width: 100%; }
+.reader[data-fit="height"] .r-slot { width: auto; height: 100vh; height: 100dvh; }
+.reader[data-fit="original"] .r-slot { width: var(--w, 100%); max-width: none; }
+.r-slot > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.r-num-label { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--fg-3); font-size: 28px; font-weight: 700; }
+.r-slot[data-status="ok"] .r-num-label { display: none; }
+
+.r-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 20px; background: var(--chip); color: #fff; pointer-events: none; }
+.r-fail { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 8px; justify-items: center; padding: 14px 18px; border-radius: var(--radius); background: var(--bg-2); border: 1px solid var(--warn); }
+
+/* bars: over the page, hidden after a while without input */
+.r-bar {
+  position: absolute; left: 0; right: 0; z-index: 2;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg-2) 92%, transparent);
+  border-color: var(--line); border-style: solid; border-width: 0;
+  transition: transform 0.2s, opacity 0.2s;
+}
+.r-bar .btn { height: 30px; display: inline-flex; align-items: center; text-decoration: none; }
+.r-top { top: 0; border-bottom-width: 1px; }
+.r-bottom { bottom: 0; border-top-width: 1px; }
+.reader.idle .r-top { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.reader.idle .r-bottom { transform: translateY(100%); opacity: 0; pointer-events: none; }
+.reader.idle { cursor: none; }
+
+.r-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.r-pos { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.r-num { width: 64px; height: 30px; text-align: right; }
+.r-top .btn.icon:last-child { font-size: 17px; line-height: 1; }
+.r-heart { font-size: 18px; line-height: 1; min-width: 36px; justify-content: center; }
+.r-heart.on { color: var(--accent); border-color: var(--accent); }
+.r-heart.busy { opacity: 0.6; cursor: progress; }
+
+.r-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.r-slide { flex: 1; min-width: 60px; display: grid; gap: 3px; }
+.r-slider { width: 100%; margin: 0; accent-color: var(--accent); }
+/* preload status: one cell per page under the slider */
+.r-track { display: flex; height: 4px; gap: 1px; border-radius: 2px; overflow: hidden; background: var(--bg-3); }
+.r-track > i { flex: 1; min-width: 0; background: transparent; }
+.r-track > i.ok { background: var(--ok); }
+.r-track > i.load { background: color-mix(in srgb, var(--ok) 45%, transparent); }
+.r-track > i.err { background: var(--warn); }
+.r-chip { flex-shrink: 0; padding: 2px 8px; border-radius: 10px; background: var(--bg-3); color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r-chip.done { color: var(--ok); }
+.r-chip.bad { color: var(--warn); }
+.r-opts { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* stays when the bars hide: how far ahead pages are loaded */
+.r-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; z-index: 1; pointer-events: none; background: transparent; }
+.r-edge::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--ok); opacity: 0.55; transition: width 0.2s; }
+.r-edge.done::before { opacity: 0.25; }
+.reader[data-dir="rtl"] .r-edge::before { inset: 0 0 0 auto; }
+
+/* page grid */
+.r-grid { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, 0.82); overflow: auto; padding: 56px 16px 24px; }
+.r-grid[hidden] { display: none; }
+.r-grid-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; max-width: 1400px; margin: 0 auto; }
+.r-thumb { position: relative; display: block; aspect-ratio: 1 / 1.414; border-radius: 6px; overflow: hidden; background: var(--bg-3); border: 2px solid transparent; text-decoration: none; }
+.r-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.r-thumb span { position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 8px; background: var(--chip); color: #fff; font-size: 12px; }
+.r-thumb.ok span { box-shadow: inset 0 -2px 0 var(--ok); }
+.r-thumb.cur { border-color: var(--accent); }
+
+/* phones: icons only, one row each */
+@media (max-width: 700px) {
+  .r-bar { gap: 5px; padding: 6px; }
+  .r-top .btn:first-child { font-size: 0; padding: 4px 10px; }
+  .r-top .btn:first-child::before { content: "←"; font-size: 14px; }
+  .r-bottom { flex-wrap: wrap; }
+  .r-nav { flex-basis: 100%; }
+  .r-opts { flex: 1; justify-content: flex-end; }
+  .r-num { width: 52px; }
+}
+
+/* reading progress */
+.chip.read { --chip-bg: color-mix(in srgb, var(--accent) 80%, transparent); }
+.chip.read.done { --chip-bg: color-mix(in srgb, var(--ok) 75%, transparent); }
+.r-resume { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 4; display: flex; gap: 6px; padding: 6px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+.r-resume .btn { height: 32px; }
 `;
 
   // src/view/root.js
@@ -2819,6 +3225,9 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 [data-hqol-hidden] { display: none !important; }
 [data-hqol-wide] { max-width: none !important; }
 hqol-root { display: block; }
+/* The HQoL reader covers the window; the site's page under it is hidden. */
+html[data-hqol-reader] { overflow: hidden !important; }
+html[data-hqol-reader] > body { display: none !important; }
 `;
   var pageStyle = null;
   function ensurePageStyle() {
@@ -3086,11 +3495,14 @@ hqol-root { display: block; }
     ["hide", "Mode: hide ticked"],
     ["panel", "Open or close the tag panel"],
     ["load", "Load the next page"],
-    ["remove", "Remove hidden galleries"],
     ["prev", "Previous page"],
     ["next", "Next page"],
     ["view", "Switch between HQoL and the site's view"],
-    ["settings", "Settings"]
+    ["settings", "Settings"],
+    ["readerMode", "Reader: single page / strip"],
+    ["readerFit", "Reader: change fit"],
+    ["readerGrid", "Reader: page grid"],
+    ["readerBack", "Reader: back to the gallery"]
   ];
   var KEY_NAMES = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space" };
   function keyInput(action) {
@@ -3177,10 +3589,33 @@ hqol-root { display: block; }
       field("Show titles", check("showTitle")),
       field("Large preview on hover", check("hoverPreview")),
       field("Hover delay (ms)", number("hoverDelay", 0, 3e3, 50)),
+      field("Infinite scroll", check("infiniteScroll"), "Load the next page by itself when you scroll near the end of the list, instead of pressing Load more."),
+      h("h3", { text: "Reader" }),
+      field("Mode", select("readerMode", [["single", "Single page"], ["strip", "Strip (scroll)"]])),
+      field("Fit", select("readerFit", [["auto", "Auto (height, or width in strip)"], ["width", "Width"], ["height", "Height"], ["original", "Original size"]])),
+      field("Direction", select("readerDir", [["auto", "As the site says"], ["ltr", "Left to right"], ["rtl", "Right to left"]])),
+      field("Pages to load ahead", number("readerPreload", 0, 200)),
+      field(
+        "Remember the last page read",
+        h(
+          "span",
+          null,
+          check("readerRemember"),
+          " ",
+          h("button", {
+            class: "btn",
+            text: "Forget reading progress",
+            onclick: async () => {
+              if (!confirm(`Forget the last page read of every gallery on ${site2.name}?`)) return;
+              await ctx.reading?.clear();
+              toast("Reading progress cleared");
+            }
+          })
+        ),
+        'Offers to continue where you stopped, and shows "12/42" on the cards.'
+      ),
       h("h3", { text: "Filtering" }),
       field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),
-      field("Auto-load next page at the end", check("infiniteScroll")),
-      field("Auto-remove hidden after loading", check("autoRemove")),
       h("h3", { text: `Highlight tags (${site2.name})` }),
       h("div", {
         class: "hint",
@@ -3331,7 +3766,9 @@ hqol-root { display: block; }
       clear(heartSlot);
       if (it.fav) heartSlot.append(h("span", { class: "heart", text: "♥", title: "In your favorites" }));
       clear(bl);
-      if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
+      const read = progressLabel(it.read, it.pages);
+      if (read) bl.append(h("span", { class: ["chip", "read", read.done && "done"], text: read.text, title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }));
+      else if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
       clear(br);
       if (it.language) {
         const b = langBadge(it.language);
@@ -3535,9 +3972,9 @@ hqol-root { display: block; }
 
   // src/view/area.js
   var MODES = [
-    ["highlight", "Highlight", "Mark galleries with ticked tags"],
-    ["only", "Only", "Show only galleries with ticked tags"],
-    ["hide", "Hide", "Hide galleries with ticked tags"]
+    ["highlight", "Highlight", "★", "Mark galleries with ticked tags (h)"],
+    ["only", "Only", "◎", "Show only galleries with ticked tags (o)"],
+    ["hide", "Hide", "⊘", "Hide galleries with ticked tags (x)"]
   ];
   var MAX_SUGGESTIONS = 12;
   var SORTS = [
@@ -3584,11 +4021,12 @@ hqol-root { display: block; }
       this.unsubs = [
         store.on("add", (items) => this.onAdd(items)),
         store.on("update", (it) => this.onUpdate(it)),
-        store.on("remove", (ids) => this.onRemove(ids)),
-        filter.on("change", () => this.refreshAll()),
+        filter.on("change", () => {
+          this.refreshAll();
+          this.syncToolbar();
+        }),
         settings.on("change", ({ key }) => {
           applyTheme(this.host);
-          if (key === "infiniteScroll" || key === "autoRemove" || key === "*") this.syncToolbar();
           if (key === "sort" || key === "*") this.applySort();
         })
       ];
@@ -3603,60 +4041,124 @@ hqol-root { display: block; }
     }
     destroy() {
       this.unsubs.forEach((u) => u());
+      if (this.onDocDown) {
+        document.removeEventListener("pointerdown", this.onDocDown, true);
+        document.removeEventListener("keydown", this.onDocKey, true);
+      }
       this.visObserver.disconnect();
       this.endObserver.disconnect();
       this.host.remove();
     }
     // ---------- toolbar ----------
+    // One row on every screen. The area is a size container: as it narrows, the
+    // stats get short, the extras (pages per load, settings, site view)
+    // move into the ⋯ menu, and then the labels turn into icons (styles.css).
     buildToolbar() {
+      const paginate = this.area.paginate;
       this.modeBtns = MODES.map(
-        ([m, label, title]) => h("button", { text: label, title, onclick: () => this.actions.setMode(m) })
+        ([m, label, icon, title]) => h(
+          "button",
+          { title, "aria-label": label, onclick: () => this.actions.setMode(m) },
+          h("span", { class: "ic", text: icon }),
+          h("span", { class: "lbl", text: label })
+        )
       );
-      this.statsEl = h("span", { class: "stats" });
+      this.statsEl = h("span", { class: "stats full" });
+      this.statsShort = h("span", { class: "stats short", title: "Shown / loaded" });
       this.progress = h("div", { class: "progress", hidden: true }, this.progressBar = h("i"));
-      this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load" });
-      this.loadBtn = h("button", { class: "btn", text: "Load more", onclick: () => this.actions.loadMore(parseInt(this.loadInput.value, 10) || 1) });
-      this.infiniteBox = h("input", { type: "checkbox", onchange: (e) => settings.set("infiniteScroll", e.target.checked) });
-      this.autoRemoveBox = h("input", { type: "checkbox", onchange: (e) => settings.set("autoRemove", e.target.checked) });
-      this.panelBtn = h("button", { class: "btn", text: "Tags", onclick: () => this.togglePanel() });
+      this.tagCount = h("b", { class: "count" });
+      this.panelBtn = h("button", { class: "btn", title: "Tag panel (t)", onclick: () => this.togglePanel() }, "Tags", this.tagCount);
       this.sortSel = h(
         "select",
-        { class: "btn", title: "Sort the loaded galleries", onchange: (e) => settings.set("sort", e.target.value) },
+        { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
         SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v }))
       );
+      const sort = h("label", { class: "btn sort" }, h("span", { class: "ic", text: "⇅" }), this.sortSel);
+      const pages = () => parseInt(this.loadInput.value, 10) || 1;
+      const syncPages = (from, to) => to.value = from.value;
+      this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load", oninput: () => syncPages(this.loadInput, this.menuPages) });
+      this.menuPages = h("input", { class: "num", type: "number", min: "1", value: "1", oninput: () => syncPages(this.menuPages, this.loadInput) });
+      this.loadBtn = h(
+        "button",
+        { class: "btn load", title: "Load more pages (l)", onclick: () => this.actions.loadMore(pages()) },
+        h("span", { class: "lbl", text: "Load more" }),
+        h("span", { class: "ic", text: "+More" })
+      );
+      const settingsBtn = () => h("button", { class: "btn icon", text: "⚙", title: "Settings (s)", onclick: () => {
+        this.closeMenu();
+        this.actions.openSettings();
+      } });
+      const viewBtn = () => h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => {
+        this.closeMenu();
+        this.actions.toggleView();
+      } });
+      this.menu = h(
+        "div",
+        { class: "menu", hidden: true },
+        h("div", { class: "menu-head" }, h("span", { class: "brand", text: "HQoL – Your QoL H Tools" }), this.menuStats = h("span", { class: "stats" })),
+        paginate ? h("label", { class: "menu-row" }, "Pages per load", this.menuPages) : null,
+        h("button", { class: "menu-row item", onclick: () => {
+          this.closeMenu();
+          this.actions.openSettings();
+        } }, h("span", { text: "⚙" }), "Settings", h("kbd", { text: "s" })),
+        h("button", { class: "menu-row item", onclick: () => {
+          this.closeMenu();
+          this.actions.toggleView();
+        } }, h("span", { text: "⇄" }), "Site's own view", h("kbd", { text: "v" }))
+      );
+      this.menuBtn = h("button", { class: "btn icon more", text: "⋯", title: "More", "aria-haspopup": "menu", onclick: () => this.toggleMenu() });
       const bar = h(
         "div",
         { class: "toolbar" },
         h("span", { class: "brand", text: "HQoL", title: "HQoL – Your QoL H Tools" }),
         h("div", { class: "seg" }, this.modeBtns),
         this.panelBtn,
-        this.sortSel,
-        h("span", { class: "sep" }),
+        sort,
+        h("span", { class: "sep wide" }),
         this.statsEl,
-        this.progress,
         h("span", { class: "grow" }),
-        this.area.paginate ? [this.loadInput, this.loadBtn, h("label", { class: "check", title: "Load the next page when you reach the end" }, this.infiniteBox, "Auto-load")] : null,
-        h("span", { class: "sep" }),
-        h("button", { class: "btn", text: "Remove hidden", title: "Take hidden galleries off the page", onclick: () => this.actions.removeHidden() }),
-        h("label", { class: "check", title: "Remove hidden galleries after every load" }, this.autoRemoveBox, "Auto"),
-        h("span", { class: "sep" }),
-        h("button", { class: "btn icon", text: "⚙", title: "Settings", onclick: () => this.actions.openSettings() }),
-        h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => this.actions.toggleView() })
+        this.statsShort,
+        this.progress,
+        paginate ? [h("span", { class: "wide" }, this.loadInput), this.loadBtn] : null,
+        h("span", { class: "sep wide" }),
+        h("span", { class: "wide" }, settingsBtn()),
+        h("span", { class: "wide" }, viewBtn()),
+        this.menuBtn,
+        this.menu
       );
+      this.onDocDown = (e) => {
+        if (!this.menu.hidden && !e.composedPath().some((el) => el === this.menu || el === this.menuBtn)) this.closeMenu();
+      };
+      this.onDocKey = (e) => {
+        if (e.key === "Escape" && !this.menu.hidden) this.closeMenu();
+      };
+      document.addEventListener("pointerdown", this.onDocDown, true);
+      document.addEventListener("keydown", this.onDocKey, true);
       this.syncToolbar();
       return bar;
+    }
+    toggleMenu(force) {
+      if (!this.menu) return;
+      this.menu.hidden = force != null ? !force : !this.menu.hidden;
+      this.menuBtn.classList.toggle("on", !this.menu.hidden);
+    }
+    closeMenu() {
+      this.toggleMenu(false);
     }
     syncToolbar() {
       if (!this.primary) return;
       this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
-      this.infiniteBox && (this.infiniteBox.checked = settings.get("infiniteScroll"));
-      this.autoRemoveBox.checked = settings.get("autoRemove");
       this.panelBtn.classList.toggle("on", !this.panel?.hidden);
+      const ticked = this.filter.marked.size;
+      this.tagCount.textContent = ticked ? String(ticked) : "";
+      this.tagCount.hidden = !ticked;
       const remaining = this.store.pageMax - this.store.pageLoaded;
-      if (this.loadBtn) {
+      if (this.area.paginate) {
         this.loadBtn.disabled = this.busy || remaining <= 0;
-        this.loadInput.max = String(Math.max(1, remaining));
-        this.loadInput.disabled = remaining <= 0;
+        for (const input of [this.loadInput, this.menuPages]) {
+          input.max = String(Math.max(1, remaining));
+          input.disabled = remaining <= 0;
+        }
       }
     }
     togglePanel(force) {
@@ -3898,16 +4400,6 @@ hqol-root { display: block; }
       this.tooltip.refresh(it.id);
       this.afterChange();
     }
-    onRemove(ids) {
-      for (const id of ids) {
-        const card = this.cards.get(id);
-        if (!card) continue;
-        this.visObserver.unobserve(card.el);
-        card.el.remove();
-        this.cards.delete(id);
-      }
-      this.afterChange();
-    }
     /** Sort with CSS `order`, so cards never move in the DOM. */
     applySort() {
       clearTimeout(this.sortTimer);
@@ -3958,11 +4450,11 @@ hqol-root { display: block; }
       this.errorBox.hidden = !msg;
       this.errorBox.textContent = msg || "";
     }
-    setProgress(done, total) {
+    setProgress(done2, total) {
       if (!this.progress) return;
-      this.progress.hidden = !total || done >= total;
-      this.progressBar.style.width = total ? `${Math.round(done / total * 100)}%` : "0";
-      this.progress.title = `Tags: ${done} / ${total}`;
+      this.progress.hidden = !total || done2 >= total;
+      this.progressBar.style.width = total ? `${Math.round(done2 / total * 100)}%` : "0";
+      this.progress.title = `Tags: ${done2} / ${total}`;
     }
     renderStats() {
       let shown = 0, hidden = 0, pending = 0, failed = 0;
@@ -3976,8 +4468,7 @@ hqol-root { display: block; }
       const pages = s.pageLoaded > s.pageFirst ? `${s.pageFirst}–${s.pageLoaded}` : `${s.pageLoaded}`;
       const parts = [
         ["Shown", shown],
-        ["Hidden", hidden],
-        ["Removed", s.removed.size]
+        ["Hidden", hidden]
       ];
       const el = this.statsEl || this.miniStats;
       if (!el) return;
@@ -3990,6 +4481,14 @@ hqol-root { display: block; }
       if (this.area.paginate) el.append(" · Page ", h("b", { text: pages }), ` of ${s.pageMax}`);
       if (pending) el.append(" · ", h("span", { text: `${pending} loading` }));
       if (failed) el.append(" · ", h("span", { class: "bad", text: `${failed} failed` }));
+      const short = this.statsShort;
+      if (short) {
+        clear(short);
+        short.append(h("b", { text: String(shown) }), `/${shown + hidden}`);
+        if (failed) short.append(" ", h("span", { class: "bad", text: `${failed}✕` }));
+        short.title = el.title = el.textContent;
+        this.menuStats.textContent = el.textContent;
+      }
     }
     renderFooter() {
       if (!this.area.paginate) return;
@@ -4095,7 +4594,6 @@ hqol-root { display: block; }
             settings.set("mode", m);
           },
           loadMore: (n) => this.loadMore(n),
-          removeHidden: () => this.removeHidden(),
           retry: (it) => this.needInfo(it, 100, true),
           needInfo: (it, p) => this.needInfo(it, p),
           onReachEnd: () => settings.get("infiniteScroll") && !this.view.busy && this.loadMore(1),
@@ -4155,7 +4653,7 @@ hqol-root { display: block; }
       try {
         const { items, page } = await ctx.site.loadArea(ctx, this.route, this.area, n);
         if (this.dead) return false;
-        await ctx.galleries?.load(items.map((it) => it.id));
+        await Promise.all([ctx.galleries?.load(items.map((it) => it.id)), ctx.reading?.load()]);
         if (this.dead) return false;
         for (const it of items) this.prepare(it);
         if (this.route.favoritesPage) ctx.addFavorites?.(items.map((it) => it.id));
@@ -4188,7 +4686,6 @@ hqol-root { display: block; }
           }
           if (!await this.loadPage(n)) break;
         }
-        if (settings.get("autoRemove")) this.removeHidden({ quiet: true });
         if (this.primary) this.ctx.saveView();
       } finally {
         this.loadingMore = false;
@@ -4204,6 +4701,7 @@ hqol-root { display: block; }
         if (hit.stale) (this.stale || (this.stale = /* @__PURE__ */ new Set())).add(it.id);
       }
       if (it.fav == null && ctx.favIds) it.fav = ctx.favIds.has(it.id);
+      it.read = settings.get("readerRemember") ? ctx.reading?.get(it.id) || null : null;
     }
     applyFavs() {
       const ids = this.ctx.favIds;
@@ -4252,16 +4750,6 @@ hqol-root { display: block; }
     updateProgress() {
       this.view?.setProgress(this.infoDone, this.infoTotal);
     }
-    removeHidden({ quiet = false } = {}) {
-      const ids = this.store.list().filter((it) => !this.ctx.filter.classify(it).visible).map((it) => it.id);
-      if (!ids.length) {
-        if (!quiet) toast("Nothing hidden to remove");
-        return;
-      }
-      if (!quiet && ids.length > 20 && !confirm(`Remove ${ids.length} hidden galleries from this page?`)) return;
-      this.store.remove(ids);
-      if (!quiet) toast(`Removed ${ids.length}`);
-    }
   };
 
   // src/features/favorites.js
@@ -4280,9 +4768,9 @@ hqol-root { display: block; }
       try {
         const ids = await fav.loadAll(app, {
           state,
-          onPage: ({ ids: ids2, page, done }) => {
+          onPage: ({ ids: ids2, page, done: done2 }) => {
             app.favIds = /* @__PURE__ */ new Set([...app.favIds || [], ...ids2]);
-            if (!done) app.cache.set("favs-partial", { page, ids: [...ids2] }, FAV_TTL);
+            if (!done2) app.cache.set("favs-partial", { page, ids: [...ids2] }, FAV_TTL);
             app.events.emit("favs");
           }
         });
@@ -4308,6 +4796,12 @@ hqol-root { display: block; }
       else app.favIds.delete(id);
       app.cache.set("favs", [...app.favIds], FAV_TTL);
       app.events.emit("favs");
+    };
+    app.setFavorite = async (id, on) => {
+      if (!fav.set) throw new Error("not supported on this site");
+      const now = await fav.set(app, id, on);
+      set(String(id), !!now);
+      return !!now;
     };
     onSiteResponse(
       (url, method) => !!fav.watch?.(url, method),
@@ -4349,6 +4843,725 @@ hqol-root { display: block; }
     }
   }
 
+  // src/core/pageloader.js
+  var MAX_ACTIVE = 3;
+  var PageLoader = class extends Emitter {
+    /**
+     * pages: [{ src, alts? }]. makeImage() -> an object with src/onload/onerror
+     * (an HTMLImageElement in the page; a fake in tests).
+     */
+    constructor(pages, { preload = 30, maxActive = MAX_ACTIVE, makeImage, known, stallMs = 0, timers = globalThis } = {}) {
+      super();
+      this.pages = pages;
+      this.preload = preload;
+      this.maxActive = maxActive;
+      this.makeImage = makeImage || (() => new Image());
+      this.known = known || (() => null);
+      this.stallMs = stallMs;
+      this.timers = timers;
+      this.state = pages.map(() => ({ status: "idle", img: null, tries: 0 }));
+      this.cur = 0;
+      this.active = 0;
+      this.stopped = false;
+    }
+    /** Page indexes in the order they should load, from page `cur`. */
+    order(cur = this.cur) {
+      const n = this.pages.length;
+      const out = [cur];
+      for (let i = cur + 1; i <= Math.min(n - 1, cur + this.preload); i++) out.push(i);
+      if (cur > 0) out.push(cur - 1);
+      return out;
+    }
+    focus(cur) {
+      this.cur = Math.max(0, Math.min(this.pages.length - 1, cur));
+      this.pump();
+    }
+    /** Make sure page i loads (strip mode: pages scrolled into view). */
+    want(i) {
+      if (this.state[i]?.status === "idle") this.start(i);
+    }
+    pump() {
+      if (this.stopped) return;
+      for (const i of this.order()) {
+        const st = this.state[i];
+        if (st.status !== "idle") continue;
+        if (this.active >= this.maxActive && i !== this.cur) break;
+        this.start(i);
+      }
+    }
+    start(i) {
+      const st = this.state[i];
+      const page = this.pages[i];
+      const urls = [page.src, ...page.alts || []].filter(Boolean);
+      const seen = this.known(page.src);
+      if (seen && !urls.includes(seen)) urls.unshift(seen);
+      else if (seen) urls.unshift(...urls.splice(urls.indexOf(seen), 1));
+      const img = st.img || this.makeImage();
+      st.img = img;
+      st.status = "loading";
+      this.active++;
+      this.emit("status", { i, status: "loading" });
+      let timer = null;
+      const arm = () => {
+        this.timers.clearTimeout(timer);
+        if (this.stallMs && st.tries < urls.length - 1) timer = this.timers.setTimeout(() => img.onerror(), this.stallMs);
+      };
+      const done2 = (status) => {
+        this.timers.clearTimeout(timer);
+        this.active--;
+        st.status = status;
+        this.emit("status", { i, status });
+        this.pump();
+      };
+      img.onload = () => done2("ok");
+      img.onerror = () => {
+        st.tries++;
+        if (st.tries < urls.length) {
+          img.src = urls[st.tries];
+          arm();
+        } else done2("error");
+      };
+      st.tries = 0;
+      img.src = urls[0];
+      arm();
+    }
+    /** Try a failed page again from its first URL. */
+    retry(i) {
+      const st = this.state[i];
+      if (st?.status !== "error") return;
+      st.status = "idle";
+      this.start(i);
+    }
+    status(i) {
+      return this.state[i]?.status || "idle";
+    }
+    image(i) {
+      return this.state[i]?.img || null;
+    }
+    /** The preload window after page `cur`: { loaded, failed, total }. */
+    ahead(cur = this.cur) {
+      let loaded = 0;
+      let failed = 0;
+      let total = 0;
+      for (let i = cur + 1; i <= Math.min(this.pages.length - 1, cur + this.preload); i++) {
+        total++;
+        const s = this.state[i].status;
+        if (s === "ok") loaded++;
+        else if (s === "error") failed++;
+      }
+      return { loaded, failed, total };
+    }
+    stop() {
+      this.stopped = true;
+    }
+  };
+
+  // src/view/reader.js
+  var BARS_IDLE_MS = 2e3;
+  var DEFAULT_RATIO = 1.414;
+  var FITS = ["width", "height", "original"];
+  var FIT_LABEL = { width: "Fit width", height: "Fit height", original: "Original" };
+  var ReaderView = class {
+    /** c: the controller (state: data, cur, mode, fit, dir, fav; actions: go, step, …). */
+    constructor(c) {
+      this.c = c;
+      this.root = createRoot("reader");
+      this.root.host.style.cssText = "position:fixed;inset:0;z-index:2147482000;margin:0;";
+      this.slots = [];
+      this.segs = [];
+      this.build();
+    }
+    mount() {
+      document.documentElement.append(this.root.host);
+      this.render();
+      this.poke();
+    }
+    destroy() {
+      clearTimeout(this.idleTimer);
+      this.io?.disconnect();
+      this.root.host.remove();
+    }
+    // ---------- build ----------
+    build() {
+      const c = this.c;
+      const n = c.data.pages.length;
+      const btn = (text, title, onclick, cls = "") => h("button", { class: `btn ${cls}`, text, title, onclick });
+      this.pageInput = h("input", {
+        class: "num r-num",
+        type: "number",
+        min: "1",
+        max: String(n),
+        title: "Go to page",
+        onchange: (e) => c.go(Number(e.target.value) - 1),
+        onkeydown: (e) => e.key === "Enter" && e.target.blur()
+      });
+      this.heart = h("button", { class: "btn icon r-heart", hidden: true, onclick: () => c.toggleFav() });
+      this.top = h(
+        "div",
+        { class: "r-bar r-top" },
+        h("a", { class: "btn", href: c.data.gallery, title: "Back to the gallery (b)", text: "← Gallery" }),
+        h("div", { class: "r-title", title: c.data.title, text: c.data.title }),
+        this.heart,
+        h("span", { class: "r-pos" }, this.pageInput, h("span", { class: "stats", text: ` / ${n}` })),
+        btn("⚙", "Settings (s)", () => c.app.openSettings(), "icon")
+      );
+      this.navFirst = btn("«", "", () => c.edge(-1), "icon");
+      this.navPrev = btn("‹", "", () => c.side(-1), "icon");
+      this.navNext = btn("›", "", () => c.side(1), "icon");
+      this.navLast = btn("»", "", () => c.edge(1), "icon");
+      this.slider = h("input", { class: "r-slider", type: "range", min: "1", max: String(n), oninput: (e) => c.go(Number(e.target.value) - 1) });
+      this.track = h("div", { class: "r-track", title: "Loaded pages" });
+      for (let i = 0; i < n; i++) this.segs.push(this.track.appendChild(h("i")));
+      this.chip = h("span", { class: "r-chip", title: "Pages loaded ahead" });
+      this.modeBtn = btn("", "Single page / strip (m)", () => c.setMode(c.mode === "single" ? "strip" : "single"));
+      this.fitBtn = btn("", "Fit (f)", () => c.setFit(FITS[(FITS.indexOf(c.fitNow()) + 1) % FITS.length]));
+      this.dirBtn = btn("", "Reading direction", () => c.setDir(c.dir === "rtl" ? "ltr" : "rtl"));
+      this.bottom = h(
+        "div",
+        { class: "r-bar r-bottom" },
+        h("div", { class: "r-nav" }, this.navFirst, this.navPrev, h("div", { class: "r-slide" }, this.slider, this.track), this.navNext, this.navLast),
+        this.chip,
+        h("div", { class: "r-opts" }, this.modeBtn, this.fitBtn, this.dirBtn, btn("▦", "Page grid (g)", () => this.toggleGrid(), "icon"))
+      );
+      this.edgeLine = h("div", { class: "r-edge" });
+      this.stage = h("div", { class: "r-stage", onclick: (e) => this.onStageClick(e) });
+      this.stage.addEventListener("scroll", () => this.onScroll(), { passive: true });
+      this.grid = h("div", { class: "r-grid", hidden: true, onclick: (e) => e.target === this.grid && this.toggleGrid(false) });
+      this.el = h("div", { class: "reader" }, this.stage, this.top, this.bottom, this.edgeLine, this.grid);
+      for (const bar of [this.top, this.bottom]) {
+        bar.addEventListener("mouseenter", () => this.overBars = true);
+        bar.addEventListener("mouseleave", () => this.overBars = false);
+      }
+      this.el.addEventListener("mousemove", () => this.poke());
+      this.el.addEventListener("touchstart", () => this.poke(), { passive: true });
+      this.root.body.append(this.el);
+    }
+    // ---------- bars ----------
+    /** Show the bars, and hide them again after a while without input. */
+    poke() {
+      this.el.classList.remove("idle");
+      clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(() => {
+        if (this.overBars || !this.grid.hidden || this.root.shadow.activeElement === this.pageInput) return this.poke();
+        this.el.classList.add("idle");
+      }, BARS_IDLE_MS);
+    }
+    toggleBars() {
+      if (this.el.classList.contains("idle")) this.poke();
+      else {
+        clearTimeout(this.idleTimer);
+        this.el.classList.add("idle");
+      }
+    }
+    // ---------- render ----------
+    /** Everything that depends on mode / fit / direction. */
+    render() {
+      const c = this.c;
+      this.el.dataset.mode = c.mode;
+      this.el.dataset.fit = c.fitNow();
+      this.el.dataset.dir = c.dir;
+      this.modeBtn.textContent = c.mode === "single" ? "Single" : "Strip";
+      this.fitBtn.textContent = FIT_LABEL[c.fitNow()];
+      this.dirBtn.textContent = c.dir === "rtl" ? "RTL" : "LTR";
+      this.dirBtn.title = c.dir === "rtl" ? "Right to left: click to read left to right" : "Left to right: click to read right to left";
+      const rtl = c.dir === "rtl";
+      this.slider.dir = rtl ? "rtl" : "ltr";
+      this.track.dir = rtl ? "rtl" : "ltr";
+      this.navFirst.title = rtl ? "Last page (End)" : "First page (Home)";
+      this.navLast.title = rtl ? "First page (Home)" : "Last page (End)";
+      this.navPrev.title = rtl ? "Next page" : "Previous page";
+      this.navNext.title = rtl ? "Previous page" : "Next page";
+      this.buildStage();
+      this.renderPos();
+      this.renderFav();
+      for (let i = 0; i < this.segs.length; i++) this.renderSeg(i);
+      this.renderChip();
+    }
+    buildStage() {
+      const c = this.c;
+      this.io?.disconnect();
+      clear(this.stage);
+      this.slots = [];
+      if (c.mode === "single") {
+        this.single = h("div", { class: "r-page" });
+        this.stage.append(this.single);
+        this.renderSingle();
+        return;
+      }
+      const strip = h("div", { class: "r-strip" });
+      this.io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) if (e.isIntersecting) c.loader.want(Number(e.target.dataset.i));
+        },
+        { root: this.stage, rootMargin: "100% 0px" }
+      );
+      c.data.pages.forEach((p, i) => {
+        const slot = h("div", { class: "r-slot", dataset: { i: String(i) } }, h("span", { class: "r-num-label", text: String(i + 1) }));
+        this.sizeSlot(slot, p);
+        this.slots.push(slot);
+        strip.append(slot);
+        this.io.observe(slot);
+        this.fillSlot(i);
+      });
+      this.stage.append(strip);
+      requestAnimationFrame(() => this.scrollToSlot(c.cur));
+    }
+    sizeSlot(slot, p) {
+      slot.style.aspectRatio = p.w && p.h ? `${p.w} / ${p.h}` : `1 / ${DEFAULT_RATIO}`;
+      if (p.w) slot.style.setProperty("--w", `${p.w}px`);
+    }
+    /** Put page i's image (and its loading / error state) in its strip slot. */
+    fillSlot(i) {
+      const slot = this.slots[i];
+      if (!slot) return;
+      const img = this.c.loader.image(i);
+      if (img && img.parentNode !== slot) slot.append(img);
+      slot.dataset.status = this.c.loader.status(i);
+      slot.querySelector(".r-fail")?.remove();
+      if (slot.dataset.status === "error") slot.append(this.failBox(i));
+    }
+    renderSingle() {
+      const c = this.c;
+      if (!this.single) return;
+      clear(this.single);
+      const i = c.cur;
+      const img = c.loader.image(i);
+      const status = c.loader.status(i);
+      this.single.dataset.status = status;
+      if (img) this.single.append(img);
+      if (status === "loading") this.single.append(h("div", { class: "r-wait", text: `Loading page ${i + 1}…` }));
+      if (status === "error") this.single.append(this.failBox(i));
+    }
+    failBox(i) {
+      return h(
+        "div",
+        { class: "r-fail" },
+        h("div", { text: `Page ${i + 1} didn't load.` }),
+        h("button", {
+          class: "btn primary",
+          text: "Retry",
+          onclick: (e) => {
+            e.stopPropagation();
+            this.c.loader.retry(i);
+          }
+        })
+      );
+    }
+    renderPos() {
+      const c = this.c;
+      if (this.root.shadow.activeElement !== this.pageInput) this.pageInput.value = String(c.cur + 1);
+      this.slider.value = String(c.cur + 1);
+      this.renderChip();
+      this.markGrid();
+    }
+    renderFav() {
+      const { fav, favBusy, favAvailable } = this.c;
+      this.heart.hidden = !favAvailable;
+      this.heart.textContent = fav ? "♥" : "♡";
+      this.heart.classList.toggle("on", !!fav);
+      this.heart.classList.toggle("busy", !!favBusy);
+      this.heart.disabled = !!favBusy;
+      this.heart.title = favBusy ? "Saving…" : fav ? "In your favorites: click to remove" : "Add to favorites";
+    }
+    renderSeg(i) {
+      const s = this.c.loader.status(i);
+      this.segs[i].className = s === "ok" ? "ok" : s === "loading" ? "load" : s === "error" ? "err" : "";
+    }
+    renderChip() {
+      const { loaded, failed, total } = this.c.loader.ahead(this.c.cur);
+      const done2 = loaded === total;
+      this.chip.textContent = total ? `▾ ${loaded}/${total}${failed ? ` · ${failed}!` : ""}` : "▾ end";
+      this.chip.className = `r-chip${done2 ? " done" : ""}${failed ? " bad" : ""}`;
+      this.chip.title = total ? `${loaded} of the next ${total} pages loaded${failed ? `, ${failed} failed` : ""}` : "Last page";
+      const pct = total ? loaded / total * 100 : 100;
+      this.edgeLine.style.setProperty("--p", `${pct}%`);
+      this.edgeLine.classList.toggle("done", done2);
+    }
+    /** A page's load state changed. */
+    onStatus(i) {
+      this.renderSeg(i);
+      this.renderChip();
+      const p = this.c.data.pages[i];
+      const img = this.c.loader.image(i);
+      if (img?.naturalWidth && !p.w) {
+        p.w = img.naturalWidth;
+        p.h = img.naturalHeight;
+        const slot = this.slots[i];
+        if (slot) {
+          const before = slot.offsetHeight;
+          this.sizeSlot(slot, p);
+          if (slot.offsetTop < this.stage.scrollTop) this.stage.scrollTop += slot.offsetHeight - before;
+        }
+      }
+      if (this.c.mode === "single" && i === this.c.cur) this.renderSingle();
+      if (this.c.mode === "strip") this.fillSlot(i);
+      this.gridThumb(i);
+    }
+    // ---------- continue where you stopped ----------
+    offerResume(i) {
+      this.dropResume();
+      this.resume = h(
+        "div",
+        { class: "r-resume" },
+        h("button", {
+          class: "btn primary",
+          text: `Continue at page ${i + 1}`,
+          onclick: (e) => {
+            e.stopPropagation();
+            this.c.go(i);
+          }
+        }),
+        h("button", {
+          class: "btn icon",
+          text: "×",
+          title: "Start from page 1",
+          onclick: (e) => {
+            e.stopPropagation();
+            this.dropResume();
+            this.c.resumePending = false;
+            this.c.saveProgress();
+          }
+        })
+      );
+      this.el.append(this.resume);
+      this.resumeTimer = setTimeout(() => this.dropResume(), 15e3);
+    }
+    dropResume() {
+      clearTimeout(this.resumeTimer);
+      this.resume?.remove();
+      this.resume = null;
+    }
+    // ---------- moving ----------
+    /** The controller moved to page cur. fromScroll: the strip scrolled there itself. */
+    showPage(fromScroll = false) {
+      const c = this.c;
+      if (c.mode === "single") {
+        this.renderSingle();
+        this.stage.scrollTop = 0;
+        this.stage.scrollLeft = c.dir === "rtl" ? this.stage.scrollWidth : 0;
+      } else if (!fromScroll) this.scrollToSlot(c.cur);
+      this.renderPos();
+    }
+    scrollToSlot(i) {
+      const slot = this.slots[i];
+      if (!slot) return;
+      this.scrolling = true;
+      this.stage.scrollTop = slot.offsetTop;
+      requestAnimationFrame(() => this.scrolling = false);
+    }
+    /** Strip: the page at the middle of the screen is the current one. */
+    onScroll() {
+      if (this.c.mode !== "strip" || this.scrolling || this.scrollRaf) return;
+      this.scrollRaf = requestAnimationFrame(() => {
+        this.scrollRaf = 0;
+        const mid = this.stage.scrollTop + this.stage.clientHeight / 2;
+        let lo = 0;
+        let hi = this.slots.length - 1;
+        while (lo < hi) {
+          const m = lo + hi + 1 >> 1;
+          if (this.slots[m].offsetTop <= mid) lo = m;
+          else hi = m - 1;
+        }
+        if (lo !== this.c.cur) this.c.go(lo, { fromScroll: true });
+      });
+    }
+    /** Scroll the stage by a screen; false if it was already at that end. */
+    scrollScreen(dir) {
+      const s = this.stage;
+      const before = s.scrollTop;
+      const max = s.scrollHeight - s.clientHeight;
+      if (dir > 0 && before >= max - 2 || dir < 0 && before <= 2) return false;
+      s.scrollTop = before + dir * s.clientHeight * 0.9;
+      return true;
+    }
+    onStageClick(e) {
+      if (e.composedPath().some((el) => el instanceof HTMLElement && /^(BUTTON|A|INPUT)$/.test(el.tagName))) return;
+      if (this.c.mode !== "single") return this.toggleBars();
+      const x = e.clientX / this.stage.clientWidth;
+      if (x < 1 / 3) this.c.side(-1);
+      else if (x > 2 / 3) this.c.side(1);
+      else this.toggleBars();
+    }
+    // ---------- page grid ----------
+    toggleGrid(show = this.grid.hidden) {
+      if (show && !this.grid.firstChild) this.buildGrid();
+      this.grid.hidden = !show;
+      if (show) {
+        this.markGrid();
+        this.gridItems[this.c.cur]?.scrollIntoView({ block: "center" });
+      }
+      this.poke();
+    }
+    buildGrid() {
+      const c = this.c;
+      this.gridItems = c.data.pages.map((p, i) => {
+        const img = h("img", { loading: "lazy", decoding: "async", alt: "", src: p.thumb || p.src });
+        if (!p.thumb && p.alts?.length) img.addEventListener("error", () => img.src !== p.alts[0] && (img.src = p.alts[0]), { once: true });
+        return h(
+          "a",
+          {
+            class: "r-thumb",
+            href: p.href,
+            dataset: { i: String(i) },
+            onclick: (e) => {
+              e.preventDefault();
+              this.toggleGrid(false);
+              c.go(i);
+            }
+          },
+          img,
+          h("span", { text: String(i + 1) })
+        );
+      });
+      this.grid.append(h("div", { class: "r-grid-in" }, this.gridItems));
+      this.gridItems.forEach((_, i) => this.gridThumb(i));
+    }
+    gridThumb(i) {
+      this.gridItems?.[i]?.classList.toggle("ok", this.c.loader.status(i) === "ok");
+    }
+    markGrid() {
+      if (!this.gridItems || this.grid.hidden) return;
+      this.gridItems.forEach((a, i) => a.classList.toggle("cur", i === this.c.cur));
+    }
+  };
+
+  // src/features/reader.js
+  function fetchedUrl(src) {
+    try {
+      const path = new URL(src).pathname;
+      const hit = performance.getEntriesByType("resource").find((e) => e.initiatorType === "img" && new URL(e.name).pathname === path);
+      return hit ? hit.name : null;
+    } catch {
+      return null;
+    }
+  }
+  var FIXED = /* @__PURE__ */ new Set([" ", "PageDown", "PageUp", "Home", "End", "Escape", "ArrowUp", "ArrowDown"]);
+  var ReaderController = class {
+    constructor(app, route) {
+      this.app = app;
+      this.route = route;
+      this.site = app.site;
+      this.dead = false;
+    }
+    /** Load the page list and show the reader. False if this page has no reader for us. */
+    async mount() {
+      const { site: site2, route, app } = this;
+      let data;
+      try {
+        data = await site2.reader.load(app, route);
+      } catch (e) {
+        if (this.dead) return false;
+        log.warn("reader load failed", e);
+        app.fallback(`couldn't read the pages (${e.message || e}).`);
+        return false;
+      }
+      if (this.dead || !data?.pages?.length) return false;
+      this.data = data;
+      this.mode = settings.get("readerMode") === "strip" ? "strip" : "single";
+      this.dir = this.dirSetting();
+      this.cur = this.indexFromRoute(route);
+      this.loader = new PageLoader(data.pages, {
+        preload: Math.max(0, Number(settings.get("readerPreload")) || 0),
+        known: fetchedUrl,
+        stallMs: site2.reader.stallMs || 0,
+        makeImage: () => {
+          const img = document.createElement("img");
+          img.decoding = "async";
+          img.alt = "";
+          return img;
+        }
+      });
+      this.loader.on("status", ({ i }) => this.view?.onStatus(i));
+      this.favAvailable = !!(site2.favorites?.set && site2.favorites.available?.());
+      this.fav = app.favIds ? app.favIds.has(String(route.galleryId)) : false;
+      this.offFavs = app.events.on("favs", () => {
+        if (this.favBusy || !app.favIds) return;
+        this.fav = app.favIds.has(String(route.galleryId));
+        this.view?.renderFav();
+      });
+      if (!app.favIds && this.favAvailable && site2.favorites.check) {
+        site2.favorites.check(app, route.galleryId).then((on) => {
+          if (on == null || this.dead || this.favBusy) return;
+          this.fav = !!on;
+          this.view?.renderFav();
+        }).catch(() => {
+        });
+      }
+      const remember = settings.get("readerRemember");
+      const last = remember ? (await app.reading?.load(), app.reading?.get(route.galleryId)) : null;
+      if (this.dead) return false;
+      document.documentElement.setAttribute("data-hqol-reader", "");
+      this.view = new ReaderView(this);
+      this.view.mount();
+      this.loader.focus(this.cur);
+      const n = data.pages.length;
+      if (last && this.cur === 0 && last.page > 1 && last.page < n) {
+        this.resumePending = true;
+        this.view.offerResume(last.page - 1);
+      } else this.saveProgress();
+      this.onHide = () => this.saveProgress(true);
+      addEventListener("pagehide", this.onHide);
+      this.onKey = (e) => this.key(e);
+      window.addEventListener("keydown", this.onKey, true);
+      this.offSettings = settings.on("change", ({ key }) => {
+        if (key === "readerDir" || key === "*") {
+          this.dir = this.dirSetting();
+          this.view.render();
+        } else if (key === "readerMode" || key === "readerFit") {
+          this.mode = settings.get("readerMode") === "strip" ? "strip" : "single";
+          this.view.render();
+        } else if (key === "readerPreload") {
+          this.loader.preload = Math.max(0, Number(settings.get("readerPreload")) || 0);
+          this.loader.pump();
+          this.view.render();
+        }
+      });
+      return true;
+    }
+    destroy() {
+      if (this.data && !this.dead) this.saveProgress(true);
+      if (this.onHide) removeEventListener("pagehide", this.onHide);
+      clearTimeout(this.saveTimer);
+      this.dead = true;
+      this.loader?.stop();
+      this.view?.destroy();
+      this.offFavs?.();
+      this.offSettings?.();
+      if (this.onKey) window.removeEventListener("keydown", this.onKey, true);
+      document.documentElement.removeAttribute("data-hqol-reader");
+    }
+    dirSetting() {
+      const s = settings.get("readerDir");
+      return s === "ltr" || s === "rtl" ? s : this.data.dir || "ltr";
+    }
+    /** The route's page number -> index (hentainexus labels pages "001"). */
+    indexFromRoute(route) {
+      const pages = this.data.pages;
+      const href = location.pathname.replace(/\/+$/, "");
+      const byHref = pages.findIndex((p) => p.href.replace(/\/+$/, "") === href);
+      if (byHref >= 0) return byHref;
+      return Math.max(0, Math.min(pages.length - 1, (route.page || 1) - 1));
+    }
+    fitNow() {
+      const f = settings.get("readerFit");
+      if (f === "width" || f === "height" || f === "original") return f;
+      return this.mode === "strip" ? "width" : "height";
+    }
+    // ---------- actions ----------
+    go(i, { fromScroll = false } = {}) {
+      i = Math.max(0, Math.min(this.data.pages.length - 1, Math.round(i)));
+      if (Number.isNaN(i)) return;
+      if (i === this.cur) {
+        this.view.renderPos();
+        return;
+      }
+      this.cur = i;
+      this.loader.focus(i);
+      this.view.showPage(fromScroll);
+      this.view.dropResume();
+      this.resumePending = false;
+      this.syncUrl();
+      this.saveProgress();
+    }
+    /** Remember the current page (after a short pause, or now). */
+    saveProgress(now = false) {
+      if (!settings.get("readerRemember") || !this.app.reading || this.resumePending) return;
+      clearTimeout(this.saveTimer);
+      const write = () => this.app.reading.set(String(this.route.galleryId), this.cur + 1, this.data.pages.length);
+      if (now) write();
+      else this.saveTimer = setTimeout(write, 800);
+    }
+    /** Forward (+1) or back (-1) in reading order. */
+    step(d) {
+      this.go(this.cur + d);
+    }
+    /** A turn toward the left (-1) or right (+1) side of the screen: depends on direction. */
+    side(d) {
+      this.step(this.dir === "rtl" ? -d : d);
+    }
+    /** The left (-1) or right (+1) end of the nav row. */
+    edge(d) {
+      const toEnd = this.dir === "rtl" ? d < 0 : d > 0;
+      this.go(toEnd ? this.data.pages.length - 1 : 0);
+    }
+    setMode(m) {
+      settings.set("readerMode", m);
+    }
+    setFit(f) {
+      settings.set("readerFit", f);
+    }
+    setDir(d) {
+      settings.set("readerDir", d);
+    }
+    /** Put the site's own URL for this page in the address bar (replace, not push). */
+    syncUrl() {
+      const href = this.data.pages[this.cur]?.href;
+      if (!href) return;
+      const url = new URL(href, location.href);
+      if (url.pathname === location.pathname) return;
+      this.app.expectRoute = url.pathname + url.search;
+      try {
+        history.replaceState(history.state, "", url.pathname + url.search);
+      } catch (e) {
+        log.debug("replaceState failed", e);
+      }
+    }
+    async toggleFav() {
+      if (this.favBusy || !this.favAvailable) return;
+      const want = !this.fav;
+      this.favBusy = true;
+      this.view.renderFav();
+      try {
+        const on = await this.app.setFavorite(String(this.route.galleryId), want);
+        this.fav = on;
+        toast(on ? "Added to favorites" : "Removed from favorites");
+      } catch (e) {
+        log.warn("favorite failed", e);
+        toast(`Favorite not saved: ${e.message || e}`, { bad: true });
+      } finally {
+        this.favBusy = false;
+        if (!this.dead) this.view.renderFav();
+      }
+    }
+    // ---------- keys ----------
+    key(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (document.querySelector('hqol-root[data-kind="dialog"]')) return;
+      const path = e.composedPath();
+      if (path.some((el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      const keys = settings.get("shortcuts") ? settings.get("keys") : {};
+      const is = (action) => keys[action] && keys[action].toLowerCase() === e.key.toLowerCase();
+      const v = this.view;
+      const strip = this.mode === "strip";
+      let handled = true;
+      if (e.key === "Escape") {
+        if (!v.grid.hidden) v.toggleGrid(false);
+        else location.assign(this.data.gallery);
+      } else if (is("next") || e.key === "ArrowRight") this.side(1);
+      else if (is("prev") || e.key === "ArrowLeft") this.side(-1);
+      else if (e.key === " " || e.key === "PageDown") {
+        if (!v.scrollScreen(e.shiftKey && e.key === " " ? -1 : 1) && !strip) this.step(e.shiftKey && e.key === " " ? -1 : 1);
+      } else if (e.key === "PageUp") {
+        if (!v.scrollScreen(-1) && !strip) this.step(-1);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        v.stage.scrollTop += (e.key === "ArrowDown" ? 1 : -1) * 80;
+      } else if (e.key === "Home") this.go(0);
+      else if (e.key === "End") this.go(this.data.pages.length - 1);
+      else if (is("readerMode")) this.setMode(strip ? "single" : "strip");
+      else if (is("readerFit")) {
+        const fits = ["width", "height", "original"];
+        this.setFit(fits[(fits.indexOf(this.fitNow()) + 1) % fits.length]);
+      } else if (is("readerGrid")) v.toggleGrid();
+      else if (is("readerBack")) location.assign(this.data.gallery);
+      else if (is("view")) this.app.toggleView();
+      else if (is("settings")) this.app.openSettings();
+      else handled = false;
+      e.stopImmediatePropagation();
+      if (handled || FIXED.has(e.key)) e.preventDefault();
+      v.poke();
+    }
+  };
+
   // src/features/shortcuts.js
   function initShortcuts(app) {
     document.addEventListener("keydown", (e) => {
@@ -4368,7 +5581,6 @@ hqol-root { display: block; }
         settings.set("mode", action);
       } else if (action === "panel") main.view.togglePanel();
       else if (action === "load") main.loadMore(1);
-      else if (action === "remove") main.removeHidden();
       else if ((action === "next" || action === "prev") && main.area.paginate && app.site.pageHref) {
         const s = main.store;
         const n = action === "next" ? s.pageLoaded + 1 : s.pageFirst - 1;
@@ -4397,6 +5609,7 @@ hqol-root { display: block; }
       build,
       cache: new Cache(site2.id),
       galleries: new GalleryDB(site2.id),
+      reading: new ReadDB(site2.id),
       queue: new Queue({ ...site2.queue, delay: (site2.queue?.delay ?? 300) + (settings.get("queueDelay") || 0), pace: new SharedPace(site2.id) }),
       events: new Emitter(),
       favIds: null,
@@ -4483,6 +5696,10 @@ hqol-root { display: block; }
       const k = routeKey();
       if (k === last) return;
       last = k;
+      if (k === app.expectRoute) {
+        app.expectRoute = null;
+        return;
+      }
       app.liveDocument = null;
       log.debug("route change", k);
       app.remount();
@@ -4522,6 +5739,10 @@ hqol-root { display: block; }
     app.page = page;
     if (route.type === "gallery") onGalleryPage(app, route);
     page.cleanup = site2.onPage?.(app, route) || null;
+    if (route.type === "reader" && site2.reader) {
+      mountReader(app, page, route);
+      return;
+    }
     if (!route.areas.length) return;
     if (!settings.get("enabled")) {
       showFloatingToggle(app);
@@ -4541,8 +5762,25 @@ hqol-root { display: block; }
       });
     }
   }
+  function mountReader(app, page, route) {
+    const { site: site2 } = app;
+    if (site2.reader.ready && !site2.reader.ready(document)) {
+      log.debug("reader: the site's reader isn't there (bot check?)");
+      return;
+    }
+    if (!settings.get("enabled")) {
+      showFloatingToggle(app);
+      return;
+    }
+    const c = new ReaderController(app, route);
+    page.controllers.push(c);
+    c.mount().then((ok) => {
+      if (!ok && app.page === page) page.controllers = page.controllers.filter((x) => x !== c);
+    });
+  }
   function showFloatingToggle(app) {
-    if (!app.page?.route.areas.length) return;
+    const route = app.page?.route;
+    if (!route?.areas.length && !(route?.type === "reader" && app.site.reader)) return;
     const root2 = createRoot("floating");
     root2.host.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483000;";
     root2.body.append(
@@ -4557,8 +5795,8 @@ hqol-root { display: block; }
   }
 
   // src/main.js
-  var VERSION = "1.0.4";
-  var BUILD = "2026-12-17T16:41:27.840Z";
+  var VERSION = "1.1.0";
+  var BUILD = "2026-12-17T19:49:30.032Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
