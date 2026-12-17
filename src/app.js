@@ -23,6 +23,20 @@ import { initShortcuts } from "./features/shortcuts.js";
 
 const ROUTE_POLL_MS = 400;
 
+/**
+ * Put the app on the page's window (Tampermonkey runs us in a sandbox), only
+ * while the Debug setting is on. That setting is in GM storage, which the site
+ * can't write; the localStorage flag (which it can) only turns on logging.
+ */
+function exposeDebugHandle(app) {
+  try {
+    if (settings.get("debug")) pageWindow.hqol = app;
+    else if (pageWindow.hqol === app) delete pageWindow.hqol;
+  } catch {
+    /* ignore */
+  }
+}
+
 export function start(site, { version, build }) {
   // Must run before the site's scripts: hooks see the site's requests.
   installHooks();
@@ -91,17 +105,15 @@ export function start(site, { version, build }) {
     else prompt("Copy this link:", url);
   });
   settings.on("change", ({ key }) => {
-    if (key === "debug" || key === "*") setDebug(settings.get("debug"));
+    if (key === "debug" || key === "*") {
+      setDebug(settings.get("debug"));
+      exposeDebugHandle(app);
+    }
     if (key === "queueDelay") app.queue.delay = (site.queue?.delay ?? 300) + settings.get("queueDelay");
   });
 
   window.hqol = app;
-  // In debug mode, also expose to the page console (Tampermonkey runs us in a sandbox).
-  try {
-    if (settings.get("debug") || localStorage.getItem("hqol:debug") === "1") pageWindow.hqol = app;
-  } catch {
-    /* ignore */
-  }
+  exposeDebugHandle(app);
 
   domReady().then(() => {
     ensurePageStyle();

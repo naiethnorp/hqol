@@ -28,7 +28,7 @@ npm run release # build and copy the userscript to release/
 
 Dev loader: install `dist/hqol.dev.user.js` in Tampermonkey (open `file:///…/dist/hqol.dev.user.js`). It `@require`s `dist/hqol.user.js` from disk, so a page reload picks up every rebuild. Tampermonkey needs **Allow access to file URLs** (chrome://extensions → Tampermonkey → Details). Reinstall the stub only when the header changes (a new site, new grants).
 
-Debug logging: settings → Debug logging, or `localStorage["hqol:debug"] = "1"` on the site.
+Debug logging: settings → Debug logging, or `localStorage["hqol:debug"] = "1"` on the site. Only the setting also puts `window.hqol` (the app) on the page.
 
 ## Layout
 ```
