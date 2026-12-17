@@ -19,6 +19,9 @@ const GRID_SWIPE_ZONE_PX = 90;
 const GRID_SWIPE_PX = 70;
 // Strip on a phone: scrolling down hides the bars, scrolling up this far shows them.
 const SCROLL_SHOW_PX = 40;
+// Single page: how long a page turn may keep the old page up while the new
+// one decodes (a big image drawn before it's decoded shows as a blank flash).
+const DECODE_WAIT_MS = 400;
 const DEFAULT_RATIO = 1.414; // page height / width until the image says
 const FITS = ["width", "height", "original"];
 const FIT_LABEL = { width: "Fit width", height: "Fit height", original: "Original" };
@@ -31,6 +34,8 @@ export class ReaderView {
     this.root.host.style.cssText = "position:fixed;inset:0;z-index:2147482000;margin:0;";
     this.slots = [];
     this.segs = [];
+    this.decodes = new WeakMap(); // img -> decode() promise
+    this.singleToken = 0; // the latest single-page render; an older pending swap is dropped
     this.build();
   }
 
@@ -322,9 +327,44 @@ export class ReaderView {
     if (slot.dataset.status === "error") slot.append(this.failBox(i));
   }
 
-  renderSingle() {
+  /** Decode an image ahead of drawing it; the same promise for each image. */
+  decode(img) {
+    let p = this.decodes.get(img);
+    if (!p) {
+      p = img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+      this.decodes.set(img, p);
+    }
+    return p;
+  }
+
+  /** Decode the pages next to the current one, so turning to them doesn't flash. */
+  decodeNear() {
     const c = this.c;
+    if (c.mode !== "single") return;
+    for (const i of [c.cur + 1, c.cur - 1]) {
+      const img = c.loader.image(i);
+      if (img && c.loader.status(i) === "ok") this.decode(img);
+    }
+  }
+
+  renderSingle(resetScroll = false) {
     if (!this.single) return;
+    const c = this.c;
+    const token = ++this.singleToken;
+    const img = c.loader.image(c.cur);
+    const shown = this.single.querySelector(":scope > img");
+    // Turning to a loaded page: keep the old page up until the new one is
+    // decoded (or a short wait is over), so it never flashes blank.
+    if (img && shown && shown !== img && c.loader.status(c.cur) === "ok") {
+      const wait = new Promise((r) => setTimeout(r, DECODE_WAIT_MS));
+      Promise.race([this.decode(img), wait]).then(() => token === this.singleToken && this.fillSingle(resetScroll));
+      return;
+    }
+    this.fillSingle(resetScroll);
+  }
+
+  fillSingle(resetScroll) {
+    const c = this.c;
     clear(this.single);
     const i = c.cur;
     const img = c.loader.image(i);
@@ -333,6 +373,10 @@ export class ReaderView {
     if (img) this.single.append(img);
     if (status === "loading") this.single.append(h("div", { class: "r-wait", text: `Loading page ${i + 1}…` }));
     if (status === "error") this.single.append(this.failBox(i));
+    if (resetScroll) {
+      this.stage.scrollTop = 0;
+      this.stage.scrollLeft = c.dir === "rtl" ? this.stage.scrollWidth : 0;
+    }
   }
 
   failBox(i) {
@@ -404,6 +448,7 @@ export class ReaderView {
       }
     }
     if (this.c.mode === "single" && i === this.c.cur) this.renderSingle();
+    if (this.c.mode === "single" && Math.abs(i - this.c.cur) === 1) this.decodeNear();
     if (this.c.mode === "strip") this.fillSlot(i);
     this.gridThumb(i);
   }
@@ -451,9 +496,8 @@ export class ReaderView {
   showPage(fromScroll = false) {
     const c = this.c;
     if (c.mode === "single") {
-      this.renderSingle();
-      this.stage.scrollTop = 0;
-      this.stage.scrollLeft = c.dir === "rtl" ? this.stage.scrollWidth : 0;
+      this.renderSingle(true);
+      this.decodeNear();
     } else if (!fromScroll) this.scrollToSlot(c.cur);
     this.renderPos();
   }
