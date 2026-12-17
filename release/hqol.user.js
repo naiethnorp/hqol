@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.0.2
+// @version     1.0.3
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
-// @icon        https://i.imgur.com/1lihxY2.png
+// @icon        https://raw.githubusercontent.com/naiethnorp/hqol/main/docs/logo-128.png
 // @match       https://nhentai.net/*
 // @match       https://hentainexus.com/*
 // @match       https://koakuma.moe/*
@@ -772,6 +772,20 @@
 
   // src/sites/nhentai.js
   var API = "/api/v2";
+  var READY_TIMEOUT_MS = 5e3;
+  function waitFor2(test, ms) {
+    if (test()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        obs.disconnect();
+        clearTimeout(timer);
+        resolve();
+      };
+      const obs = new MutationObserver(() => test() && done());
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+      const timer = setTimeout(done, ms);
+    });
+  }
   var TAG_ROUTES = ["tag", "artist", "character", "parody", "group", "language", "category"];
   var THUMB_SERVERS = ["https://t1.nhentai.net", "https://t2.nhentai.net", "https://t3.nhentai.net", "https://t4.nhentai.net"];
   var LANG_SKIP = /* @__PURE__ */ new Set(["translated", "rewrite"]);
@@ -873,6 +887,25 @@
     if (/\[chinese\]|中国翻訳/i.test(title)) return "zh";
     return null;
   }
+  function sameApiUrl(a, b) {
+    const ua = new URL(a, "https://x"), ub = new URL(b, "https://x");
+    const q = (u) => [...u.searchParams].map(([k, v]) => `${k}=${v}`).sort().join("&");
+    return ua.pathname === ub.pathname && q(ua) === q(ub);
+  }
+  function embeddedApi(doc, url) {
+    if (!doc) return null;
+    for (const s of doc.querySelectorAll("script[data-sveltekit-fetched][data-url]")) {
+      if (!sameApiUrl(s.getAttribute("data-url"), url)) continue;
+      try {
+        const o = JSON.parse(s.textContent);
+        if (o.status !== 200) return null;
+        return typeof o.body === "string" ? JSON.parse(o.body) : o.body;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
   function listApiFor(loc, n, ctx) {
     const sp = new URLSearchParams(loc.search);
     const path = loc.pathname.replace(/\/+$/, "") || "/";
@@ -902,6 +935,11 @@
       connect: ["nhentai.net"]
     },
     match: (loc) => loc.host === "nhentai.net",
+    // SvelteKit hydrates the server's HTML on load and walks its DOM to do it: an
+    // <hqol-root> in there before that makes hydration fail, and the site then
+    // redraws the page from scratch, dropping our areas. Its root component adds
+    // #svelte-announcer once mounted, so mount after that (or after a timeout).
+    ready: () => waitFor2(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
     queue: { concurrency: 2, delay: 250 },
     capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
     warningTags: defaultHighlights(),
@@ -948,22 +986,22 @@
       const loc = ctx.location;
       let data;
       if (area.key === "popular") {
-        data = await ctx.queue.add(() => api(`${API}/galleries/popular`), { priority: 90 });
-        data = { result: data, num_pages: 1 };
+        const url = `${API}/galleries/popular`;
+        data = embeddedApi(ctx.liveDocument, url) || await ctx.queue.add(() => api(url), { priority: 90 });
+        data = { result: data.result || data, num_pages: 1 };
       } else if (area.key === "related") {
         data = await ctx.queue.add(() => api(`${API}/galleries/${route.galleryId}/related`), { priority: 80 });
         data = { result: data.result || data, num_pages: 1 };
       } else {
         if (route.tagRoute && ctx.tagId == null) {
-          const t = await ctx.queue.add(() => api(`${API}/tags/${route.tagRoute.type}/${encodeURIComponent(route.tagRoute.slug)}`), {
-            priority: 95
-          });
+          const tagUrl = `${API}/tags/${route.tagRoute.type}/${encodeURIComponent(route.tagRoute.slug)}`;
+          const t = embeddedApi(ctx.liveDocument, tagUrl) || await ctx.queue.add(() => api(tagUrl), { priority: 95 });
           ctx.tagId = t.id;
         }
         const url = listApiFor(loc, n, ctx);
         if (!url) throw new Error("no API for this page");
         const bucket = route.favoritesPage ? "favorites" : "default";
-        data = await ctx.queue.add(() => api(url), { priority: 90, key: url, bucket });
+        data = embeddedApi(ctx.liveDocument, url) || await ctx.queue.add(() => api(url), { priority: 90, key: url, bucket });
       }
       const entries = data.result || [];
       const dict = await resolveTagIds(ctx, entries.flatMap((e) => e.tag_ids || []));
@@ -3824,8 +3862,9 @@ hqol-root { display: block; }
     });
     window.hqol = app;
     exposeDebugHandle(app);
-    domReady().then(() => {
+    domReady().then(async () => {
       ensurePageStyle();
+      await site2.ready?.();
       initShortcuts(app);
       app.liveDocument = document;
       app.remount();
@@ -3921,8 +3960,8 @@ hqol-root { display: block; }
   }
 
   // src/main.js
-  var VERSION = "1.0.2";
-  var BUILD = "2026-12-17T15:46:21.836Z";
+  var VERSION = "1.0.3";
+  var BUILD = "2026-12-17T15:55:14.523Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
