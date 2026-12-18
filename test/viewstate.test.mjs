@@ -20,21 +20,31 @@ function fakeBrowser(href) {
 }
 
 const { readView, writeView, linkWithView } = await import("../src/core/viewstate.js");
-const state = { m: "hide", t: ["netorare"], l: ["en"], p: 3 };
+const state = { m: "all", t: ["netorare"], l: ["en"], p: 3 };
+const { p: _p, ...noPages } = state;
 
 test("viewstate: anchor is read once, saved, and removed from the URL", () => {
   const b = fakeBrowser("https://x.test/search?q=a#foo&hqol=" + encodeURIComponent(JSON.stringify(state)));
   assert.deepEqual(readView(), state);
   assert.equal(location.hash, "#foo", "other hash parts stay");
   assert.equal(history.state, b.routerState, "router state kept");
-  assert.deepEqual(readView(), state, "reload: from sessionStorage");
+  assert.deepEqual(readView({ back: true }), state, "back: from sessionStorage, pages too");
+});
+
+test("viewstate: pages loaded come back only on Back/Forward, and a reload forgets them", () => {
+  fakeBrowser("https://x.test/page/2");
+  writeView(state);
+  assert.deepEqual(readView({ back: true }), state, "back/forward: all of it");
+  assert.deepEqual(readView(), noPages, "reload or link: one page, the rest kept");
+  assert.deepEqual(readView({ back: true }), noPages, "a later Back doesn't bring them back");
+  writeView(null);
 });
 
 test("viewstate: per path + search; writes update the saved state", () => {
   fakeBrowser("https://x.test/page/2");
   assert.equal(readView(), null);
   writeView(state);
-  assert.deepEqual(readView(), state);
+  assert.deepEqual(readView({ back: true }), state);
   globalThis.location = { ...location, pathname: "/page/3", search: "" };
   assert.equal(readView(), null, "other list: no state");
   writeView(null);

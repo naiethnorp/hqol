@@ -46,8 +46,13 @@ function save(path, state) {
   }
 }
 
-/** State for the current page: a #hqol= anchor wins (and is moved to sessionStorage), else this tab's saved state. */
-export function readView() {
+/**
+ * State for the current page: a #hqol= anchor wins (and is moved to
+ * sessionStorage), else this tab's saved state.
+ * `back`: we got here with Back/Forward. The pages loaded (`p`) come back only
+ * then or from an anchor; a reload or a link starts at one page again.
+ */
+export function readView({ back = false } = {}) {
   const part = location.hash
     .slice(1)
     .split("&")
@@ -58,7 +63,22 @@ export function readView() {
     stripHash();
     if (state) return state;
   }
-  return load(here());
+  const state = load(here());
+  if (state?.p && !back) {
+    // Forget them for good: a later Back to this page shows one page too.
+    delete state.p;
+    save(here(), state);
+  }
+  return state;
+}
+
+/** Was this document opened with Back/Forward (not a reload, link or typed URL)? */
+export function openedByHistory() {
+  try {
+    return performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+  } catch {
+    return false;
+  }
 }
 
 export function writeView(state) {

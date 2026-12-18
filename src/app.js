@@ -10,7 +10,7 @@ import { settings } from "./core/settings.js";
 import { Emitter } from "./core/events.js";
 import { FilterState } from "./core/store.js";
 import { activeList, cleanList, siteHidden } from "./core/highlight.js";
-import { readView, writeView, linkWithView } from "./core/viewstate.js";
+import { readView, writeView, linkWithView, openedByHistory } from "./core/viewstate.js";
 import { domReady, h } from "./core/dom.js";
 import { gmMenu, gmClipboard, pageWindow } from "./core/env.js";
 import { log, setDebug } from "./core/log.js";
@@ -136,7 +136,8 @@ export function start(site, { version, build }) {
     // The first mount can read the page that's already loaded; after an SPA
     // route change the DOM may be stale, so adapters fetch instead.
     app.liveDocument = document;
-    app.remount();
+    // Pages loaded come back only when this document was opened with Back/Forward.
+    app.remount({ keepPages: openedByHistory() });
     watchRoutes(app);
     setTimeout(() => {
       app.cache.prune();
@@ -154,6 +155,8 @@ function routeKey() {
 
 function watchRoutes(app) {
   let last = routeKey();
+  // An in-page route change from popstate is Back/Forward; from polling, a link.
+  let popped = false;
   const check = () => {
     const k = routeKey();
     if (k === last) return;
@@ -164,11 +167,17 @@ function watchRoutes(app) {
       return;
     }
     app.liveDocument = null;
-    log.debug("route change", k);
-    app.remount();
+    log.debug("route change", k, popped ? "(back/forward)" : "");
+    app.remount({ keepPages: popped });
   };
   setInterval(check, ROUTE_POLL_MS);
-  window.addEventListener("popstate", () => setTimeout(check, 0));
+  window.addEventListener("popstate", () => {
+    popped = true;
+    setTimeout(() => {
+      check();
+      popped = false;
+    }, 0);
+  });
 }
 
 function unmount(app) {
@@ -180,13 +189,17 @@ function unmount(app) {
   app.floating = null;
 }
 
-function remount(app) {
+/**
+ * Build the page's view. keepPages: restore the pages loaded from the saved
+ * view (false after a reload or a link, so those start at one page again).
+ */
+function remount(app, { keepPages = true } = {}) {
   unmount(app);
   ensurePageStyle();
   const { site } = app;
   const route = site.route(location);
   log.debug("route", route.type, route);
-  const restore = readView();
+  const restore = readView({ back: keepPages });
   const siteCfg = settings.site(site.id);
   const allHighlight = cleanList(siteCfg.warningTags || site.warningTags);
   const warningTags = activeList(allHighlight);
@@ -279,6 +292,6 @@ function showFloatingToggle(app) {
 
 // Attach as methods (they need the app).
 export function bind(app) {
-  app.remount = () => remount(app);
+  app.remount = (opts) => remount(app, opts);
   app.unmount = () => unmount(app);
 }

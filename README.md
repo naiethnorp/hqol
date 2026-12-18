@@ -12,7 +12,7 @@ A userscript (Tampermonkey) that replaces the gallery lists and the reader of su
 - Tag panel: highlight tags, hide tags, picked tags added through a search with suggestions from the loaded galleries (Enter highlights, Shift+Enter or ⊘ hides; click a picked tag to switch between highlight and hide, × to remove), language filter
 - Two modes: **All** (highlighted tags marked) and **Only** (just galleries with a highlighted tag); galleries with a hidden tag are blurred or removed (**Blur** / **Remove** button) in both
 - Load more pages into the same view, optional infinite scroll (Settings)
-- Page state (mode, ticked and hidden tags, blur / remove, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
+- Page state (mode, ticked and hidden tags, blur / remove, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. The extra pages loaded come back only with Back/Forward (e.g. after opening a gallery); a reload or a link starts at one page again. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
 - One-row toolbar on every screen: on narrower ones the stats get short and pages per load, settings and the site's view move into the ⋯ menu; on phones the labels become icons
 
 ## Reader
