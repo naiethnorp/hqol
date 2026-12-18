@@ -8,6 +8,8 @@ import { LANGUAGES } from "../core/model.js";
 import { settings, cardSizeNow } from "../core/settings.js";
 
 const SIZES_PX = { s: 200, m: 260, l: 340 };
+/** Tallest card thumbnail, as height / width (a usual cover is about 1.43). */
+const MAX_TALL = 1.6;
 
 export function createCard(item, { onRetry, onInfo } = {}) {
   const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
@@ -61,7 +63,9 @@ export function createCard(item, { onRetry, onInfo } = {}) {
         img.srcset = it.srcset;
       }
     }
-    if (it.w && it.h) thumb.style.aspectRatio = `${it.w} / ${it.h}`;
+    // Follow the cover's shape, but cap tall ones (long strips) so one card can't
+    // stretch the whole row; object-fit: cover crops the rest.
+    if (it.w && it.h) thumb.style.aspectRatio = it.h / it.w > MAX_TALL ? `1 / ${MAX_TALL}` : `${it.w} / ${it.h}`;
 
     // top-left: highlight chips, then the other ticked tags by name
     clear(tl);
