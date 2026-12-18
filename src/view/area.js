@@ -1,7 +1,7 @@
 // View for one list area: toolbar, tag panel, grid of cards, footer.
 // Renders from AreaStore + FilterState; user actions go to `actions`.
 
-import { h, clear } from "../core/dom.js";
+import { h, clear, svg } from "../core/dom.js";
 import { createRoot, applyTheme } from "./root.js";
 import { createCard } from "./card.js";
 import { Tooltip } from "./tooltip.js";
@@ -21,6 +21,16 @@ const HIDE_MODES = {
   remove: ["Remove", "⊘", "Galleries with a hidden tag are removed (x: blur them instead)"],
 };
 const MAX_SUGGESTIONS = 12;
+
+/** Price-tag icon for the Tags button, drawn in the text color. */
+function tagIcon() {
+  return svg(
+    "svg",
+    { viewBox: "0 0 24 24", width: "15", height: "15", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linejoin": "round", "aria-hidden": "true" },
+    svg("path", { d: "M3 4.5V11l9.5 9.5a1.5 1.5 0 0 0 2.1 0l5.9-5.9a1.5 1.5 0 0 0 0-2.1L11 3H4.5A1.5 1.5 0 0 0 3 4.5Z" }),
+    svg("circle", { cx: "7.5", cy: "7.5", r: "1.5", fill: "currentColor", stroke: "none" }),
+  );
+}
 const SORTS = [
   ["default", "Site order"],
   ["warn-first", "Highlighted first"],
@@ -120,7 +130,7 @@ export class AreaView {
     this.progress = h("div", { class: "progress", hidden: true }, (this.progressBar = h("i")));
     this.tagCount = h("b", { class: "count" });
     this.panelBtn = h("button", { class: "btn tagsbtn", title: "Tag panel (t)", "aria-label": "Tags", onclick: () => this.togglePanel() },
-      h("span", { class: "ic", text: "#" }), h("span", { class: "lbl", text: "Tags" }), this.tagCount);
+      h("span", { class: "ic" }, tagIcon()), h("span", { class: "lbl", text: "Tags" }), this.tagCount);
     const sortSelect = () =>
       h(
         "select",

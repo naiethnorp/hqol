@@ -148,7 +148,8 @@ label.check input { accent-color: var(--accent); margin: 0; }
 /* Every button has an icon beside its label; narrow toolbars drop the labels. */
 .toolbar .ic { display: inline; line-height: 1; }
 .toolbar .btn:has(.ic) { gap: 5px; }
-.toolbar .tagsbtn .ic { font-weight: 700; }
+.toolbar .tagsbtn .ic { display: inline-flex; }
+.toolbar .tagsbtn .ic svg { display: block; }
 .toolbar .seg button { display: inline-flex; align-items: center; gap: 4px; }
 .toolbar .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.85em; font-weight: 700; }
 .toolbar .count[hidden] { display: none; }
