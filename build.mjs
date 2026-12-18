@@ -1,4 +1,7 @@
-// Builds dist/hqol.user.js (release) and dist/hqol.dev.user.js (dev loader stub).
+// Builds dist/hqol.user.js (release) and two dev loader stubs:
+//   dist/hqol.dev.user.js       @require file://…  (Chromium + Tampermonkey with file access)
+//   dist/hqol.dev.http.user.js  @require http://localhost:<HQOL_SERVE_PORT, 8123>/…  (Firefox-based
+//                               browsers, which can't read file:// URLs; serve dist/ there)
 // Usage: node build.mjs [--watch]
 import * as esbuild from "esbuild";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -11,6 +14,8 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const watch = process.argv.includes("--watch");
 const outFile = join(root, "dist/hqol.user.js");
 const devFile = join(root, "dist/hqol.dev.user.js");
+const devHttpFile = join(root, "dist/hqol.dev.http.user.js");
+const servePort = process.env.HQOL_SERVE_PORT || 8123;
 
 const GRANTS = [
   "GM_xmlhttpRequest",
@@ -22,7 +27,7 @@ const GRANTS = [
   "GM_addValueChangeListener",
 ];
 
-function header({ dev = false } = {}) {
+function header({ dev = false, require = `file://${outFile}` } = {}) {
   const lines = [
     ["@name", dev ? "HQoL (dev)" : "HQoL"],
     ["@namespace", "https://greasyfork.org/users/801832"],
@@ -40,7 +45,7 @@ function header({ dev = false } = {}) {
     // Not in iframes: the bot-check solver frames the site, and a second copy would mount and fetch in there.
     ["@noframes", ""],
   ];
-  if (dev) lines.push(["@require", `file://${outFile}`]);
+  if (dev) lines.push(["@require", require]);
   const w = Math.max(...lines.map(([k]) => k.length)) + 1;
   return [
     "// ==UserScript==",
@@ -56,6 +61,7 @@ const writeDevStub = {
     build.onEnd((r) => {
       if (r.errors.length) return;
       writeFileSync(devFile, header({ dev: true }));
+      writeFileSync(devHttpFile, header({ dev: true, require: `http://localhost:${servePort}/hqol.user.js` }));
       console.log(`[hqol] built ${new Date().toLocaleTimeString()}`);
     });
   },
