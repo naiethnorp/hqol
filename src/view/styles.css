@@ -145,20 +145,21 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .progress[hidden] { display: none; }
 
 .toolbar > * { flex-shrink: 0; }
-.toolbar .ic { display: none; }
+/* Every button has an icon beside its label; narrow toolbars drop the labels. */
+.toolbar .ic { display: inline; line-height: 1; }
+.toolbar .btn:has(.ic) { gap: 5px; }
+.toolbar .tagsbtn .ic { font-weight: 700; }
 .toolbar .seg button { display: inline-flex; align-items: center; gap: 4px; }
 .toolbar .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.85em; font-weight: 700; }
 .toolbar .count[hidden] { display: none; }
 .toolbar .sort { position: relative; display: inline-flex; align-items: center; padding: 0; }
 .toolbar .btn, .toolbar .seg, .toolbar .num, .toolbar label.check { box-sizing: border-box; height: 30px; }
 .toolbar .btn { display: inline-flex; align-items: center; }
-.toolbar .sort .ic { line-height: 1; }
+.toolbar .sort .ic { line-height: 1; padding-left: 9px; }
 .toolbar .sort select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 6px; cursor: pointer; }
 .toolbar .sort select option { background: var(--bg-2); color: var(--fg); }
 .toolbar .wide { display: contents; }
 .toolbar .stats.short, .toolbar .more, .menu .sort-row { display: none; }
-.toolbar .hidemode { gap: 4px; }
-.toolbar .hidemode .ic { display: inline; }
 .toolbar .stats.short { cursor: default; }
 .toolbar .stats.full { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -190,14 +191,15 @@ label.check input { accent-color: var(--accent); margin: 0; }
   .toolbar .stats.short, .toolbar .more { display: inline-block; }
 }
 /* Narrow (phones): icons instead of labels, no brand. */
-@container area (max-width: 720px) {
+@container area (max-width: 800px) {
   .toolbar { gap: 5px; padding: 6px; }
   .toolbar > .brand { display: none; }
   .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }
   .toolbar .count { margin-left: 4px; padding: 0 4px; }
-  .toolbar .seg .lbl, .toolbar .load .lbl, .toolbar .hidemode .lbl { display: none; }
-  .toolbar .seg .ic, .toolbar .load .ic { display: inline; }
-  .toolbar .sort .ic { display: inline; padding: 4px 8px; }
+  .toolbar .lbl { display: none; }
+  .toolbar .btn:has(.ic) { gap: 0; }
+  .toolbar .load .ic { font-size: 1.2em; }
+  .toolbar .sort .ic { padding: 4px 8px; }
   .toolbar .sort select { position: absolute; inset: 0; width: 100%; opacity: 0; }
   .toolbar .progress { width: 36px; }
   .toolbar .btn { padding: 4px 8px; }

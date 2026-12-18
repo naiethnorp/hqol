@@ -105,7 +105,8 @@ export class AreaView {
   // ---------- toolbar ----------
   // One row on every screen. The area is a size container: as it narrows, the
   // stats get short, the extras (pages per load, settings, site view)
-  // move into the ⋯ menu, and then the labels turn into icons (styles.css).
+  // move into the ⋯ menu, and then the labels go, leaving each button's icon,
+  // the same one it shows beside its label on wide screens (styles.css).
   buildToolbar() {
     const paginate = this.area.paginate;
     this.modeBtns = MODES.map(([m, label, icon, title]) =>
@@ -118,7 +119,8 @@ export class AreaView {
     this.statsShort = h("span", { class: "stats short", title: "Shown / loaded" });
     this.progress = h("div", { class: "progress", hidden: true }, (this.progressBar = h("i")));
     this.tagCount = h("b", { class: "count" });
-    this.panelBtn = h("button", { class: "btn", title: "Tag panel (t)", onclick: () => this.togglePanel() }, "Tags", this.tagCount);
+    this.panelBtn = h("button", { class: "btn tagsbtn", title: "Tag panel (t)", "aria-label": "Tags", onclick: () => this.togglePanel() },
+      h("span", { class: "ic", text: "#" }), h("span", { class: "lbl", text: "Tags" }), this.tagCount);
     const sortSelect = () =>
       h(
         "select",
@@ -136,7 +138,7 @@ export class AreaView {
     this.loadInput = h("input", { class: "num", type: "number", min: "1", value: "1", title: "Pages to load", oninput: () => syncPages(this.loadInput, this.menuPages) });
     this.menuPages = h("input", { class: "num", type: "number", min: "1", value: "1", oninput: () => syncPages(this.menuPages, this.loadInput) });
     this.loadBtn = h("button", { class: "btn load", title: "Load more pages (l)", onclick: () => this.actions.loadMore(pages()) },
-      h("span", { class: "lbl", text: "Load more" }), h("span", { class: "ic", text: "+More" }));
+      h("span", { class: "ic", text: "+" }), h("span", { class: "lbl", text: "Load more" }));
 
     const settingsBtn = () => h("button", { class: "btn icon", text: "⚙", title: "Settings (s)", onclick: () => { this.closeMenu(); this.actions.openSettings(); } });
     const viewBtn = () => h("button", { class: "btn icon", text: "⇄", title: "Switch to the site's own view (v)", onclick: () => { this.closeMenu(); this.actions.toggleView(); } });
