@@ -55,7 +55,10 @@ export function defaultHighlights(extra = []) {
 
 /** Default hide tags, for sites that don't set their own. */
 export function defaultHidden() {
-  return [{ name: "yaoi", code: "" }];
+  return [
+    { name: "yaoi", code: "" },
+    { name: "futanari", code: "" },
+  ];
 }
 
 /** A site's default hide tags: its own, or the common ones. */

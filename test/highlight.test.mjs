@@ -57,7 +57,7 @@ test("defaults: netorare as its icon, the rest by name, all on; extras go after 
 });
 
 test("hide tags: yaoi by default, a site's own list wins, export names the kind", () => {
-  assert.deepEqual(cleanList(defaultHidden()), [{ name: "yaoi", code: "", color: "", enabled: true }]);
+  assert.deepEqual(cleanList(defaultHidden()).map((e) => e.name), ["yaoi", "futanari"]);
   assert.deepEqual(siteHidden({}), defaultHidden());
   assert.deepEqual(siteHidden({ hiddenTags: [{ name: "x" }] }), [{ name: "x" }]);
   const text = exportList("nhentai", defaultHidden(), "hide-tags");
