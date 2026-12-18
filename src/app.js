@@ -9,7 +9,7 @@ import { ReadDB } from "./core/readdb.js";
 import { settings } from "./core/settings.js";
 import { Emitter } from "./core/events.js";
 import { FilterState } from "./core/store.js";
-import { activeList, cleanList } from "./core/highlight.js";
+import { activeList, cleanList, siteHidden } from "./core/highlight.js";
 import { readView, writeView, linkWithView } from "./core/viewstate.js";
 import { domReady, h } from "./core/dom.js";
 import { gmMenu, gmClipboard, pageWindow } from "./core/env.js";
@@ -192,6 +192,7 @@ function remount(app) {
     marked: [...new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
     languages: restore?.l || siteCfg.languages || [],
     warningTags,
+    hiddenTags: activeList(siteCfg.hiddenTags || siteHidden(site)),
   });
   const page = { route, controllers: [], primary: null };
   app.page = page;

@@ -304,6 +304,9 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .card:hover { transform: translateY(-2px); }
 .card.hl { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+/* hide tags: like a blacklisted gallery on nhentai */
+.card.blocked { opacity: 0.1; filter: blur(5px); will-change: filter; }
+.card.blocked:hover { opacity: 0.2; filter: blur(0); }
 .card.hidden { display: none; }
 .card.dim { opacity: 0.35; }
 
@@ -329,6 +332,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .chip.warn { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
 .chip.warn.off { opacity: 0.55; }
+.chip.warn.hide { --chip-bg: var(--hl, #000); }
 .chip.warn.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
 /* image code: fixed small size, whatever the image is */
 .chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
@@ -457,6 +461,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tip .tg.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
 .tag .chip.warn { margin-right: 2px; }
 .tip .tg.mark { outline: 1px solid var(--accent); }
+.tip .tg.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
 
 /* ---------- dialog ---------- */
 .dialog-back {

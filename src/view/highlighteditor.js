@@ -1,27 +1,32 @@
 // Settings → Highlight tags: a list editor.
 //   [✓] tag name | shown as (text, emoji or image URL) | preview | color | ×
 // with Add, Export, Import and Reset to defaults. Every change saves at once.
+// The same editor serves Settings → Hide tags (hide: true).
 
 import { h, clear } from "../core/dom.js";
 import { settings } from "../core/settings.js";
-import { cleanList, cleanEntry, activeList, exportList, importList } from "../core/highlight.js";
+import { cleanList, cleanEntry, activeList, exportList, importList, siteHidden } from "../core/highlight.js";
 import { highlightBadge } from "./badge.js";
 import { toast } from "./toast.js";
 
-const DEFAULT_COLOR = "#e5484d"; // the theme's --warn, shown when color is ""
-
-export function highlightEditor({ site, ctx }) {
-  const stored = () => settings.site(site.id).warningTags;
+export function highlightEditor({ site, ctx, hide = false }) {
+  // Shown when color is "": the theme's --warn, or black for hide tags.
+  const DEFAULT_COLOR = hide ? "#000000" : "#e5484d";
+  const key = hide ? "hiddenTags" : "warningTags";
+  const defaults = () => (hide ? siteHidden(site) : site.warningTags);
+  const word = hide ? "hide" : "highlight";
+  const stored = () => settings.site(site.id)[key];
   // Editor rows: may hold half-typed entries (empty name, duplicate) that the
   // saved list leaves out.
-  let rows = cleanList(stored() || site.warningTags).map((e) => ({ ...e }));
+  let rows = cleanList(stored() || defaults()).map((e) => ({ ...e }));
 
   // Update the open page: a tag that became active starts ticked (like the
   // defaults); one turned off, renamed or removed is unticked, so it doesn't
-  // stay behind as an ordinary picked tag.
+  // stay behind as an ordinary picked tag. Hide tags only change the filter's list.
   const apply = (list) => {
     const f = ctx.filter;
     if (!f) return;
+    if (hide) return f.setHiddenTags(activeList(list));
     const before = new Set(f.warningTags.map((e) => e.name));
     const active = activeList(list);
     const now = new Set(active.map((e) => e.name));
@@ -34,7 +39,7 @@ export function highlightEditor({ site, ctx }) {
 
   const save = () => {
     const list = cleanList(rows);
-    settings.setSite(site.id, "warningTags", list);
+    settings.setSite(site.id, key, list);
     apply(list);
   };
 
@@ -59,14 +64,14 @@ export function highlightEditor({ site, ctx }) {
       ),
       ...rows.map((r, i) => row(r, i, names)),
     );
-    if (!rows.length) body.append(h("div", { class: "hint", text: "No highlight tags. Add one below." }));
+    if (!rows.length) body.append(h("div", { class: "hint", text: `No ${word} tags. Add one below.` }));
   };
 
   const row = (r, i, names) => {
     const preview = h("span", { class: "hl-preview" });
     const showPreview = () => {
       const e = cleanEntry(r);
-      clear(preview).append(e ? highlightBadge(e, { off: !r.enabled }) : "");
+      clear(preview).append(e ? highlightBadge(e, { off: !r.enabled, hide }) : "");
     };
     showPreview();
     const name = cleanEntry(r)?.name;
@@ -169,7 +174,7 @@ export function highlightEditor({ site, ctx }) {
         rows = importList(await f.text()).map((x) => ({ ...x }));
         save();
         render();
-        toast(`Imported ${rows.length} highlight tags`);
+        toast(`Imported ${rows.length} ${word} tags`);
       } catch (err) {
         toast(`Import failed: ${err.message}`, { bad: true });
       }
@@ -197,8 +202,8 @@ export function highlightEditor({ site, ctx }) {
         class: "btn",
         text: "Export",
         onclick: () => {
-          const blob = new Blob([exportList(site.id, rows)], { type: "application/json" });
-          const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-highlight-${site.id}.json` });
+          const blob = new Blob([exportList(site.id, rows, `${word}-tags`)], { type: "application/json" });
+          const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-${word}-${site.id}.json` });
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         },
@@ -209,9 +214,9 @@ export function highlightEditor({ site, ctx }) {
         class: "btn ghost",
         text: "Reset to defaults",
         onclick: () => {
-          settings.setSite(site.id, "warningTags", null);
-          rows = cleanList(site.warningTags).map((e) => ({ ...e }));
-          apply(site.warningTags);
+          settings.setSite(site.id, key, null);
+          rows = cleanList(defaults()).map((e) => ({ ...e }));
+          apply(defaults());
           render();
         },
       }),

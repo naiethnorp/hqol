@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { cleanList, activeList, isImageCode, textOn, exportList, importList } = await import("../src/core/highlight.js");
+const { cleanList, activeList, isImageCode, textOn, exportList, importList, defaultHidden, siteHidden } = await import("../src/core/highlight.js");
 
 test("old { name, code } entries still load", () => {
   assert.deepEqual(cleanList([{ name: "Netorare", code: "N" }]), [{ name: "netorare", code: "N", color: "", enabled: true }]);
@@ -54,4 +54,13 @@ test("defaults: netorare as its icon, the rest by name, all on; extras go after 
   assert.deepEqual(list.map(shownAs), [NTR_ICON, "forced", "rape", "blackmail", "cheating", "orgasm denial"]);
   assert.ok(isImageCode(NTR_ICON));
   assert.equal(cleanEntry({ name: "netorare", code: NTR_ICON }).code, NTR_ICON); // not cut to MAX_CODE
+});
+
+test("hide tags: yaoi by default, a site's own list wins, export names the kind", () => {
+  assert.deepEqual(cleanList(defaultHidden()), [{ name: "yaoi", code: "", color: "", enabled: true }]);
+  assert.deepEqual(siteHidden({}), defaultHidden());
+  assert.deepEqual(siteHidden({ hiddenTags: [{ name: "x" }] }), [{ name: "x" }]);
+  const text = exportList("nhentai", defaultHidden(), "hide-tags");
+  assert.equal(JSON.parse(text).hqol, "hide-tags");
+  assert.deepEqual(importList(text), cleanList(defaultHidden()));
 });

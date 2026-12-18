@@ -7,6 +7,8 @@
 //   enabled  false = kept in the list but not used (no chip, not in the panel)
 // Stored per site in settings.sites[id].warningTags (the old name; null = the
 // site's defaults). Old entries were { name, code } only.
+// Hide tags use the same entries (settings.sites[id].hiddenTags): a card with
+// one is blurred out like a blacklisted gallery, its chip black by default.
 
 import { normName } from "./model.js";
 
@@ -49,6 +51,16 @@ export function defaultHighlights(extra = []) {
     { name: "cheating", code: "" },
     { name: "orgasm denial", code: "" },
   ];
+}
+
+/** Default hide tags, for sites that don't set their own. */
+export function defaultHidden() {
+  return [{ name: "yaoi", code: "" }];
+}
+
+/** A site's default hide tags: its own, or the common ones. */
+export function siteHidden(site) {
+  return site.hiddenTags || defaultHidden();
 }
 
 /** What a chip shows for an entry: its code, or the whole tag name. */
@@ -101,8 +113,8 @@ export function textOn(color) {
 }
 
 /** File format for export/import. Accepts a bare array too. */
-export function exportList(site, list) {
-  return JSON.stringify({ hqol: "highlight-tags", site, tags: cleanList(list) }, null, 2);
+export function exportList(site, list, kind = "highlight-tags") {
+  return JSON.stringify({ hqol: kind, site, tags: cleanList(list) }, null, 2);
 }
 
 export function importList(text) {

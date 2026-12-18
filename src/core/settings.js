@@ -49,6 +49,7 @@ export const DEFAULTS = {
 
 export const SITE_DEFAULTS = {
   warningTags: null, // null = use the adapter's defaults; else [{name, code}]
+  hiddenTags: null, // null = the adapter's hiddenTags, else defaultHidden(); same entries as warningTags
   marked: null, // null = warning tags; else [tagKey]
   seenHighlights: null, // highlight tag names when `marked` was saved: newer ones start ticked
   languages: [], // [] = all

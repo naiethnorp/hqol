@@ -47,3 +47,14 @@ test("tag and language counts are cached until the store changes", () => {
   assert.equal(s.tagCounts().size, 0);
   assert.equal(s.languageCounts().get("en"), undefined);
 });
+
+test("hide tags: blocked lists the ones present, apart from ticks and modes", () => {
+  const f = new FilterState({ hiddenTags: [{ name: "yaoi", code: "", color: "", enabled: true }] });
+  const it = { id: "1", tags: [tag("tag", "yaoi"), tag("female", "glasses")], language: "en" };
+  assert.deepEqual(f.classify(it).blocked.map((w) => w.name), ["yaoi"]);
+  assert.equal(f.classify(it).visible, true, "still shown, only blurred");
+  assert.deepEqual(f.classify({ id: "2", tags: [tag("female", "glasses")] }).blocked, []);
+  assert.deepEqual(f.classify({ id: "3", tags: null }).blocked, [], "tags not loaded yet");
+  f.setHiddenTags([]);
+  assert.deepEqual(f.classify(it).blocked, [], "a new list is used at once");
+});

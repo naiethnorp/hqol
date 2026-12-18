@@ -158,6 +158,13 @@ export function openSettings({ site, ctx, onClose }) {
     }),
     highlightEditor({ site, ctx }),
 
+    h("h3", { text: `Hide tags (${site.name})` }),
+    h("div", {
+      class: "hint",
+      text: "Galleries with one of these tags are blurred out (hover to see them), with a black chip on the card. Same fields as highlight tags.",
+    }),
+    highlightEditor({ site, ctx, hide: true }),
+
     h("h3", { text: "Network & cache" }),
     field("Forget galleries not seen for (days)", number("galleryDays", 1, 365)),
     field("Max galleries per site", number("galleryMax", 500, 200000, 500), "Least recently seen are removed first."),

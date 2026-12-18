@@ -67,8 +67,9 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     // stretch the whole row; object-fit: cover crops the rest.
     if (it.w && it.h) thumb.style.aspectRatio = it.h / it.w > MAX_TALL ? `1 / ${MAX_TALL}` : `${it.w} / ${it.h}`;
 
-    // top-left: highlight chips, then the other ticked tags by name
+    // top-left: hide-tag chips, highlight chips, then the other ticked tags by name
     clear(tl);
+    for (const w of cls.blocked) tl.append(highlightBadge(w, { hide: true }));
     for (const w of cls.warnings) {
       const on = cls.markedWarnings.includes(w);
       tl.append(highlightBadge(w, { off: !on }));
@@ -90,6 +91,8 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     }
 
     el.classList.toggle("hl", cls.highlighted);
+    // A hide tag: blurred and faded like the sites' own blacklist, clear on hover.
+    el.classList.toggle("blocked", cls.blocked.length > 0);
     el.classList.toggle("hidden", !cls.visible);
 
     if (it.status === "loading") {

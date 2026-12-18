@@ -5,12 +5,13 @@ import { Emitter } from "./events.js";
 import { tagKey, warningsOf, PLAIN_NS } from "./model.js";
 
 export class FilterState extends Emitter {
-  constructor({ mode = "highlight", marked = [], languages = [], warningTags = [] } = {}) {
+  constructor({ mode = "highlight", marked = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
     super();
     this.mode = mode;
     this.marked = new Set(marked);
     this.languages = new Set(languages);
     this.warningTags = warningTags;
+    this.hiddenTags = hiddenTags;
     // classify() results, per item. Valid while the filter's rev and the
     // item's tags array and language are the ones they were computed from.
     this.rev = 0;
@@ -51,6 +52,11 @@ export class FilterState extends Emitter {
     this.emit("change", { what: "warnings" });
   }
 
+  setHiddenTags(list) {
+    this.hiddenTags = list;
+    this.emit("change", { what: "hidden" });
+  }
+
   /** Is this tag ticked? A bare name also matches plain namespaces (female:x, male:x, ...). */
   isMarked(t) {
     return this.marked.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.marked.has(t.name));
@@ -86,6 +92,7 @@ export class FilterState extends Emitter {
       warnings, // all warning tags present (shown as chips even if not marked)
       markedWarnings,
       picked: markedOther.map((t) => t.name), // other ticked tags, shown by name
+      blocked: warningsOf(item, this.hiddenTags), // hide tags present: the card is blurred out
     };
   }
 
