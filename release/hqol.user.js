@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.2.0
+// @version     1.2.1
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -552,10 +552,10 @@
   function makeTag(ns, name) {
     return { ns: normName(ns) || "tag", name: normName(name) };
   }
-  function warningsOf(item, warningTags) {
+  function highlightsOf(item, highlightTags) {
     if (!item.tags) return [];
     const names = new Set(item.tags.filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
-    return warningTags.filter((w) => names.has(normName(w.name)));
+    return highlightTags.filter((w) => names.has(normName(w.name)));
   }
   var LANGUAGES = {
     en: "English",
@@ -718,17 +718,11 @@
       { name: "netorare", code: NTR_ICON, color: "#e5484d" },
       // white icon: needs a colored chip
       ...extra,
-      { name: "rape", code: "" },
-      { name: "blackmail", code: "" },
-      { name: "cheating", code: "" },
-      { name: "orgasm denial", code: "" }
+      { name: "vanilla", code: "" }
     ];
   }
   function defaultHidden() {
-    return [
-      { name: "yaoi", code: "" },
-      { name: "futanari", code: "" }
-    ];
+    return [{ name: "yaoi", code: "" }];
   }
   function siteHidden(site2) {
     return site2.hiddenTags || defaultHidden();
@@ -976,7 +970,7 @@
     ready: () => waitFor2(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
     queue: { concurrency: 2, delay: 250 },
     capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
-    warningTags: defaultHighlights(),
+    highlightTags: defaultHighlights(),
     isChallenge(text) {
       return text.length < 2e4 && /<title>Just a moment|cf-chl-|challenge-platform/i.test(text);
     },
@@ -1245,7 +1239,7 @@
     match: (loc) => loc.host === "hentainexus.com",
     queue: { concurrency: 2, delay: 400 },
     capabilities: { favorites: true, language: false, pageCount: true, pagination: true },
-    warningTags: defaultHighlights([{ name: "forced", code: "" }]),
+    highlightTags: defaultHighlights(),
     isChallenge(text) {
       return text.length < 2e4 && /<title>Just a moment|cf-chl-/i.test(text);
     },
@@ -1496,7 +1490,7 @@
     // 120 reads/min per IP for visitors -> stay under it.
     queue: { concurrency: 1, delay: 650 },
     capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
-    warningTags: defaultHighlights(),
+    highlightTags: defaultHighlights(),
     isChallenge(text) {
       return text.length < 4e4 && /Making sure you(?:&#39;|')re not a bot|anubis_challenge|id="anubis/i.test(text);
     },
@@ -2281,7 +2275,7 @@
 
   // src/core/settings.js
   var KEY = "settings";
-  var SETTINGS_VERSION = 4;
+  var SETTINGS_VERSION = 5;
   var DEFAULTS = {
     version: SETTINGS_VERSION,
     enabled: true,
@@ -2327,7 +2321,7 @@
     readerRemember: true,
     // keep the last page read per gallery (continue, "12/42" on cards)
     sort: "default",
-    // default | pages-asc | pages-desc | warn-first | fav-first
+    // default | pages-asc | pages-desc | highlight-first | fav-first
     galleryDays: 30,
     // forget gallery info not seen for this many days
     galleryMax: 2e4,
@@ -2338,12 +2332,12 @@
     sites: {}
   };
   var SITE_DEFAULTS = {
-    warningTags: null,
+    highlightTags: null,
     // null = use the adapter's defaults; else [{name, code}]
     hiddenTags: null,
-    // null = the adapter's hiddenTags, else defaultHidden(); same entries as warningTags
+    // null = the adapter's hiddenTags, else defaultHidden(); same entries as highlightTags
     marked: null,
-    // null = warning tags
+    // null = highlight tags
     hidden: null,
     // hidden tag keys; null = the hide tags
     seenHidden: null,
@@ -2373,6 +2367,15 @@
     if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
     if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
     if (from < 4 && data.mode === "hide") data.hideMode = "remove";
+    if (from < 5) {
+      for (const site2 of Object.values(data.sites || {})) {
+        if (site2 && "warningTags" in site2) {
+          if (site2.highlightTags === void 0) site2.highlightTags = site2.warningTags;
+          delete site2.warningTags;
+        }
+      }
+      if (data.sort === "warn-first") data.sort = "highlight-first";
+    }
     if (data.mode !== "only") data.mode = "all";
     if (data.hideMode !== "remove") data.hideMode = "blur";
     data.version = SETTINGS_VERSION;
@@ -2450,14 +2453,14 @@
     // marked: tags to highlight; hidden: tags whose galleries are blurred or
     // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
     // in one set at most.
-    constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
+    constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], highlightTags = [], hiddenTags = [] } = {}) {
       super();
       this.mode = normMode(mode);
       this.hideMode = normHideMode(hideMode);
       this.hidden = new Set(hidden);
       this.marked = new Set([...marked].filter((k) => !this.hidden.has(k)));
       this.languages = new Set(languages);
-      this.warningTags = warningTags;
+      this.highlightTags = highlightTags;
       this.hiddenTags = hiddenTags;
       this.rev = 0;
       this._cls = /* @__PURE__ */ new WeakMap();
@@ -2508,9 +2511,9 @@
       else this.languages.delete(code);
       this.emit("change", { what: "languages" });
     }
-    setWarningTags(list) {
-      this.warningTags = list;
-      this.emit("change", { what: "warnings" });
+    setHighlightTags(list) {
+      this.highlightTags = list;
+      this.emit("change", { what: "highlights" });
     }
     setHiddenTags(list) {
       this.hiddenTags = list;
@@ -2533,11 +2536,11 @@
       return result;
     }
     _classify(item) {
-      const warnings = warningsOf(item, this.warningTags);
-      const warnKeys = new Set(warnings.map((w) => w.name));
+      const highlights = highlightsOf(item, this.highlightTags);
+      const hlKeys = new Set(highlights.map((w) => w.name));
       const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
-      const markedWarnings = warnings.filter((w) => this.marked.has(w.name));
-      const markedOther = markedTags.filter((t) => !(PLAIN_NS.has(t.ns) && warnKeys.has(t.name)));
+      const markedHighlights = highlights.filter((w) => this.marked.has(w.name));
+      const markedOther = markedTags.filter((t) => !(PLAIN_NS.has(t.ns) && hlKeys.has(t.name)));
       const isMarked = markedTags.length > 0;
       const known = item.tags != null;
       const langOk = !this.languages.size || this.languages.has(item.language || "other");
@@ -2550,9 +2553,9 @@
         visible,
         known,
         highlighted: isMarked,
-        warnings,
-        // all warning tags present (shown as chips even if not marked)
-        markedWarnings,
+        highlights,
+        // all highlight tags present (shown as chips even if not ticked)
+        markedHighlights,
         picked: markedOther.map((t) => t.name),
         // other ticked tags, shown by name
         blocked
@@ -2940,7 +2943,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tag .ns { color: var(--fg-3); }
 .tag .count { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .tag.on { border-color: var(--accent); }
-.tag.warn .name { color: var(--accent-2); font-weight: 600; }
+.tag.hl .name { color: var(--accent-2); font-weight: 600; }
 .search { padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); min-width: 180px; }
 .tags.picked { overflow: visible; max-height: none; align-items: center; }
 .tag.pill { cursor: default; padding-right: 2px; }
@@ -3061,13 +3064,13 @@ label.check input { accent-color: var(--accent); margin: 0; }
   line-height: 16px;
   white-space: nowrap;
 }
-.chip.warn { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
-.chip.warn.off { opacity: 0.55; }
-.chip.warn.hide { --chip-bg: var(--hl, #000); }
-.chip.warn.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
+.chip.badge { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
+.chip.badge.off { opacity: 0.55; }
+.chip.badge.hide { --chip-bg: var(--hl, #000); }
+.chip.badge.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
 /* image code: fixed small size, whatever the image is */
-.chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
-.chip.warn.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
+.chip.badge.img { padding: 1px 2px; display: inline-flex; align-items: center; }
+.chip.badge.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
 .chip.code { --chip-bg: var(--accent); }
 /* On the cover (highlight and ticked-tag chips, page count): background at
    70%, text / emoji / image at 90%. Opacity covers both, so the background
@@ -3084,7 +3087,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
   background: var(--chip-bg);
   opacity: 0.7778;
 }
-.card .ov.tl .chip.warn.off { opacity: 0.55; }
+.card .ov.tl .chip.badge.off { opacity: 0.55; }
 .chip.lang { text-transform: uppercase; font-weight: 600; }
 .chip.lang.flag {
   background: none;
@@ -3189,8 +3192,8 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .tip .ns-name { color: var(--fg-3); text-transform: capitalize; margin-right: 4px; }
 .tip .tg { display: inline-block; margin: 1px 3px 1px 0; padding: 0 5px; border-radius: 4px; background: var(--bg-3); }
-.tip .tg.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
-.tag .chip.warn { margin-right: 2px; }
+.tip .tg.hl { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
+.tag .chip.badge { margin-right: 2px; }
 .tip .tg.mark { outline: 1px solid var(--accent); }
 .tip .tg.hide, .tip .tg.mark.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
 
@@ -3403,7 +3406,7 @@ html[data-hqol-reader] > body { display: none !important; }
   function highlightBadge(w, { off = false, hide = false } = {}) {
     const img = isImageCode(w.code);
     const plain = !w.color && (img || /\p{Extended_Pictographic}/u.test(w.code));
-    const el = h("span", { class: ["chip", "warn", hide && "hide", img && "img", plain && "plain", off && "off"], title: hide ? `${w.name} (hide tag)` : w.name });
+    const el = h("span", { class: ["chip", "badge", hide && "hide", img && "img", plain && "plain", off && "off"], title: hide ? `${w.name} (hide tag)` : w.name });
     if (w.color) {
       el.style.setProperty("--hl", w.color);
       el.style.setProperty("--hl-fg", textOn(w.color));
@@ -3426,18 +3429,18 @@ html[data-hqol-reader] > body { display: none !important; }
   // src/view/highlighteditor.js
   function highlightEditor({ site: site2, ctx, hide = false }) {
     const DEFAULT_COLOR = hide ? "#000000" : "#e5484d";
-    const key = hide ? "hiddenTags" : "warningTags";
-    const defaults = () => hide ? siteHidden(site2) : site2.warningTags;
+    const key = hide ? "hiddenTags" : "highlightTags";
+    const defaults = () => hide ? siteHidden(site2) : site2.highlightTags;
     const word = hide ? "hide" : "highlight";
     const stored = () => settings.site(site2.id)[key];
     let rows = cleanList(stored() || defaults()).map((e) => ({ ...e }));
     const apply = (list) => {
       const f = ctx.filter;
       if (!f) return;
-      const before = new Set((hide ? f.hiddenTags : f.warningTags).map((e) => e.name));
+      const before = new Set((hide ? f.hiddenTags : f.highlightTags).map((e) => e.name));
       const active = activeList(list);
       const now = new Set(active.map((e) => e.name));
-      hide ? f.setHiddenTags(active) : f.setWarningTags(active);
+      hide ? f.setHiddenTags(active) : f.setHighlightTags(active);
       const set = (names, on) => hide ? f.setHidden(names, on) : f.setTags(names, on);
       const added = [...now].filter((n) => !before.has(n));
       const gone = [...before].filter((n) => !now.has(n));
@@ -3904,8 +3907,8 @@ html[data-hqol-reader] > body { display: none !important; }
       if (it.w && it.h) thumb.style.aspectRatio = it.h / it.w > MAX_TALL ? `1 / ${MAX_TALL}` : `${it.w} / ${it.h}`;
       clear(tl);
       for (const w of cls.blocked) tl.append(highlightBadge(w, { hide: true }));
-      for (const w of cls.warnings) {
-        const on = cls.markedWarnings.includes(w);
+      for (const w of cls.highlights) {
+        const on = cls.markedHighlights.includes(w);
         tl.append(highlightBadge(w, { off: !on }));
       }
       for (const name of cls.picked) tl.append(h("span", { class: "chip code", text: name }));
@@ -4068,7 +4071,7 @@ html[data-hqol-reader] > body { display: none !important; }
         side.append(h("div", { class: "muted", text: "No tags" }));
         return;
       }
-      const warnNames = new Set([...cls.warnings, ...cls.blocked].map((w) => w.name));
+      const hlNames = new Set([...cls.highlights, ...cls.blocked].map((w) => w.name));
       const groups = /* @__PURE__ */ new Map();
       for (const t of item.tags) {
         const ns = PLAIN_NS.has(t.ns) && t.ns !== "female" && t.ns !== "male" && t.ns !== "mixed" ? "tag" : t.ns;
@@ -4081,13 +4084,13 @@ html[data-hqol-reader] > body { display: none !important; }
           (w) => h("span", { class: "tg hide", text: w.name, title: "Hide tag", style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null })
         )));
       }
-      if (cls.warnings.length) {
-        side.append(h("div", { class: "ns-row" }, cls.warnings.map(
-          (w) => h("span", { class: "tg warn", text: w.name, style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null })
+      if (cls.highlights.length) {
+        side.append(h("div", { class: "ns-row" }, cls.highlights.map(
+          (w) => h("span", { class: "tg hl", text: w.name, style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null })
         )));
       }
       for (const ns of order) {
-        const tags = groups.get(ns).filter((t) => !(PLAIN_NS.has(t.ns) && warnNames.has(t.name)));
+        const tags = groups.get(ns).filter((t) => !(PLAIN_NS.has(t.ns) && hlNames.has(t.name)));
         if (!tags.length) continue;
         tags.sort((a, b) => a.name.localeCompare(b.name));
         side.append(
@@ -4142,7 +4145,7 @@ html[data-hqol-reader] > body { display: none !important; }
   }
   var SORTS = [
     ["default", "Site order"],
-    ["warn-first", "Highlighted first"],
+    ["highlight-first", "Highlighted first"],
     ["fav-first", "Favorites first"],
     ["pages-desc", "Most pages"],
     ["pages-asc", "Fewest pages"]
@@ -4407,7 +4410,7 @@ html[data-hqol-reader] > body { display: none !important; }
           );
         }
       }
-      const warnKeys = f.warningTags.map((w) => w.name);
+      const hlKeys = f.highlightTags.map((w) => w.name);
       panel.append(
         h(
           "div",
@@ -4417,20 +4420,20 @@ html[data-hqol-reader] > body { display: none !important; }
             { class: "group-head" },
             "Highlight tags",
             h("span", { class: "grow" }),
-            h("button", { class: "link", text: "All", onclick: () => f.setTags(warnKeys, true) }),
-            h("button", { class: "link", text: "None", onclick: () => f.setTags(warnKeys, false) })
+            h("button", { class: "link", text: "All", onclick: () => f.setTags(hlKeys, true) }),
+            h("button", { class: "link", text: "None", onclick: () => f.setTags(hlKeys, false) })
           ),
           h(
             "div",
             { class: "tags" },
-            f.warningTags.map(
+            f.highlightTags.map(
               (w) => this.tagChip({
                 // Name only when the badge reads differently ("ntr" → netorare).
                 label: shownAs(w) === w.name ? "" : w.name,
                 badge: highlightBadge(w),
                 count: plainCount(counts, w.name),
                 on: f.marked.has(w.name),
-                warn: true,
+                hl: true,
                 onchange: (on) => f.toggleTag(w.name, on)
               })
             )
@@ -4460,18 +4463,18 @@ html[data-hqol-reader] > body { display: none !important; }
                 badge: highlightBadge(w, { hide: true }),
                 count: plainCount(counts, w.name),
                 on: f.hidden.has(w.name),
-                warn: true,
+                hl: true,
                 onchange: (on) => f.toggleHidden(w.name, on)
               })
             )
           )
         )
       );
-      const warnSet = new Set(warnKeys);
+      const hlSet = new Set(hlKeys);
       const hideSet = new Set(hideKeys);
-      const listed = (c) => PLAIN_NS.has(c.tag.ns) && (warnSet.has(c.tag.name) || hideSet.has(c.tag.name));
+      const listed = (c) => PLAIN_NS.has(c.tag.ns) && (hlSet.has(c.tag.name) || hideSet.has(c.tag.name));
       const picked = [
-        ...[...f.marked].filter((k) => !warnSet.has(k)).map((key) => ({ key, hide: false })),
+        ...[...f.marked].filter((k) => !hlSet.has(k)).map((key) => ({ key, hide: false })),
         ...[...f.hidden].filter((k) => !hideSet.has(k)).map((key) => ({ key, hide: true }))
       ].sort((a, b) => a.key.localeCompare(b.key));
       const q = this.tagQuery.trim().toLowerCase();
@@ -4622,11 +4625,11 @@ html[data-hqol-reader] > body { display: none !important; }
         search.setSelectionRange(search.value.length, search.value.length);
       }
     }
-    tagChip({ ns, label, badge, count, on, warn, onchange }) {
+    tagChip({ ns, label, badge, count, on, hl, onchange }) {
       const box = h("input", { type: "checkbox", checked: on, onchange: (e) => onchange(e.target.checked) });
       return h(
         "label",
-        { class: ["tag", on && "on", warn && "warn"] },
+        { class: ["tag", on && "on", hl && "hl"] },
         box,
         ns ? h("span", { class: "ns", text: `${ns}:` }) : null,
         badge || null,
@@ -4668,7 +4671,7 @@ html[data-hqol-reader] > body { display: none !important; }
         const idx = new Map(list.map((it, i) => [it.id, i]));
         const key = {
           default: () => 0,
-          "warn-first": (it) => this.filter.classify(it).highlighted ? 0 : 1,
+          "highlight-first": (it) => this.filter.classify(it).highlighted ? 0 : 1,
           "fav-first": (it) => it.fav ? 0 : 1,
           "pages-desc": (it) => -(it.pages || 0),
           "pages-asc": (it) => it.pages || 1e9
@@ -6082,7 +6085,7 @@ html[data-hqol-reader] > body { display: none !important; }
       const f = app.filter.toJSON();
       writeView(state);
       settings.setSite(site2.id, "marked", f.marked);
-      settings.setSite(site2.id, "seenHighlights", app.filter.warningTags.map((w) => w.name));
+      settings.setSite(site2.id, "seenHighlights", app.filter.highlightTags.map((w) => w.name));
       settings.setSite(site2.id, "hidden", f.hidden);
       settings.setSite(site2.id, "seenHidden", app.filter.hiddenTags.map((w) => w.name));
       settings.setSite(site2.id, "languages", f.languages);
@@ -6166,11 +6169,11 @@ html[data-hqol-reader] > body { display: none !important; }
     log.debug("route", route.type, route);
     const restore = readView({ back: keepPages });
     const siteCfg = settings.site(site2.id);
-    const allHighlight = cleanList(siteCfg.warningTags || site2.warningTags);
-    const warningTags = activeList(allHighlight);
+    const allHighlight = cleanList(siteCfg.highlightTags || site2.highlightTags);
+    const highlightTags = activeList(allHighlight);
     const off = new Set(allHighlight.filter((w) => !w.enabled).map((w) => w.name));
     const seen = new Set(siteCfg.seenHighlights || []);
-    const fresh = warningTags.map((w) => w.name).filter((n) => !seen.has(n));
+    const fresh = highlightTags.map((w) => w.name).filter((n) => !seen.has(n));
     const marked = restore?.t || siteCfg.marked || [];
     const allHidden = cleanList(siteCfg.hiddenTags || siteHidden(site2));
     const hiddenTags = activeList(allHidden);
@@ -6184,7 +6187,7 @@ html[data-hqol-reader] > body { display: none !important; }
       marked: [.../* @__PURE__ */ new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
       hidden: [.../* @__PURE__ */ new Set([...hidden, ...freshHidden])].filter((k) => !offHidden.has(k)),
       languages: restore?.l || siteCfg.languages || [],
-      warningTags,
+      highlightTags,
       hiddenTags
     });
     const page = { route, controllers: [], primary: null };
@@ -6247,8 +6250,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.2.0";
-  var BUILD = "2026-12-18T06:49:12.854Z";
+  var VERSION = "1.2.1";
+  var BUILD = "2026-12-18T06:59:44.345Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
