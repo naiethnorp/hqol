@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.1.3
+// @version     1.2.0
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -124,6 +124,12 @@
       if (c == null || c === false) continue;
       el.append(c instanceof Node ? c : document.createTextNode(String(c)));
     }
+  }
+  function svg(tag, attrs, ...children) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    for (const c of children.flat()) if (c) el.append(c);
+    return el;
   }
   function clear(el) {
     while (el.firstChild) el.firstChild.remove();
@@ -718,6 +724,15 @@
       { name: "orgasm denial", code: "" }
     ];
   }
+  function defaultHidden() {
+    return [
+      { name: "yaoi", code: "" },
+      { name: "futanari", code: "" }
+    ];
+  }
+  function siteHidden(site2) {
+    return site2.hiddenTags || defaultHidden();
+  }
   function shownAs(e) {
     return e.code || e.name;
   }
@@ -754,8 +769,8 @@
     const lum = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
     return lum > 0.6 ? "#000" : "#fff";
   }
-  function exportList(site2, list) {
-    return JSON.stringify({ hqol: "highlight-tags", site: site2, tags: cleanList(list) }, null, 2);
+  function exportList(site2, list, kind = "highlight-tags") {
+    return JSON.stringify({ hqol: kind, site: site2, tags: cleanList(list) }, null, 2);
   }
   function importList(text) {
     const data = JSON.parse(text);
@@ -2266,13 +2281,15 @@
 
   // src/core/settings.js
   var KEY = "settings";
-  var SETTINGS_VERSION = 3;
+  var SETTINGS_VERSION = 4;
   var DEFAULTS = {
     version: SETTINGS_VERSION,
     enabled: true,
     // use the HQoL view (false = site's own view)
-    mode: "highlight",
-    // highlight | only | hide
+    mode: "all",
+    // all (highlight ticked tags) | only (only galleries with them)
+    hideMode: "blur",
+    // galleries with a hidden tag: blur | remove
     cardSize: "auto",
     // auto (small on narrow screens, else medium) | s | m | l
     theme: "auto",
@@ -2284,9 +2301,10 @@
     panelOpen: false,
     shortcuts: true,
     keys: {
-      highlight: "h",
+      all: "h",
       only: "o",
-      hide: "x",
+      hideMode: "x",
+      // blur / remove hidden galleries
       panel: "t",
       load: "l",
       prev: "ArrowLeft",
@@ -2322,8 +2340,14 @@
   var SITE_DEFAULTS = {
     warningTags: null,
     // null = use the adapter's defaults; else [{name, code}]
+    hiddenTags: null,
+    // null = the adapter's hiddenTags, else defaultHidden(); same entries as warningTags
     marked: null,
-    // null = warning tags; else [tagKey]
+    // null = warning tags
+    hidden: null,
+    // hidden tag keys; null = the hide tags
+    seenHidden: null,
+    // hide tag names when `hidden` was saved: newer ones start ticked; else [tagKey]
     seenHighlights: null,
     // highlight tag names when `marked` was saved: newer ones start ticked
     languages: []
@@ -2338,12 +2362,19 @@
     return out;
   }
   function fromStored(stored) {
+    const from = stored?.version || 1;
+    if (from < 4 && stored?.keys) {
+      const { highlight, hide, ...keys } = stored.keys;
+      stored = { ...stored, keys: { ...keys, ...highlight !== void 0 && { all: highlight }, ...hide !== void 0 && { hideMode: hide } } };
+    }
     const data = merge(DEFAULTS, stored || {});
     for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
     for (const k of Object.keys(data.keys)) if (!(k in DEFAULTS.keys)) delete data.keys[k];
-    const from = stored?.version || 1;
     if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
     if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
+    if (from < 4 && data.mode === "hide") data.hideMode = "remove";
+    if (data.mode !== "only") data.mode = "all";
+    if (data.hideMode !== "remove") data.hideMode = "blur";
     data.version = SETTINGS_VERSION;
     return data;
   }
@@ -2409,13 +2440,25 @@
   var settings = new Settings();
 
   // src/core/store.js
+  function normMode(m) {
+    return m === "only" ? "only" : "all";
+  }
+  function normHideMode(m) {
+    return m === "remove" ? "remove" : "blur";
+  }
   var FilterState = class extends Emitter {
-    constructor({ mode = "highlight", marked = [], languages = [], warningTags = [] } = {}) {
+    // marked: tags to highlight; hidden: tags whose galleries are blurred or
+    // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
+    // in one set at most.
+    constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
       super();
-      this.mode = mode;
-      this.marked = new Set(marked);
+      this.mode = normMode(mode);
+      this.hideMode = normHideMode(hideMode);
+      this.hidden = new Set(hidden);
+      this.marked = new Set([...marked].filter((k) => !this.hidden.has(k)));
       this.languages = new Set(languages);
       this.warningTags = warningTags;
+      this.hiddenTags = hiddenTags;
       this.rev = 0;
       this._cls = /* @__PURE__ */ new WeakMap();
     }
@@ -2425,17 +2468,39 @@
       return super.emit(event, data);
     }
     setMode(mode) {
+      mode = normMode(mode);
       if (this.mode === mode) return;
       this.mode = mode;
       this.emit("change", { what: "mode" });
     }
+    setHideMode(m) {
+      m = normHideMode(m);
+      if (this.hideMode === m) return;
+      this.hideMode = m;
+      this.emit("change", { what: "hideMode" });
+    }
     toggleTag(key, on = !this.marked.has(key)) {
-      if (on) this.marked.add(key);
-      else this.marked.delete(key);
-      this.emit("change", { what: "tags" });
+      this.setTags([key], on);
     }
     setTags(keys, on) {
-      for (const k of keys) on ? this.marked.add(k) : this.marked.delete(k);
+      for (const k of keys) {
+        if (on) {
+          this.marked.add(k);
+          this.hidden.delete(k);
+        } else this.marked.delete(k);
+      }
+      this.emit("change", { what: "tags" });
+    }
+    toggleHidden(key, on = !this.hidden.has(key)) {
+      this.setHidden([key], on);
+    }
+    setHidden(keys, on) {
+      for (const k of keys) {
+        if (on) {
+          this.hidden.add(k);
+          this.marked.delete(k);
+        } else this.hidden.delete(k);
+      }
       this.emit("change", { what: "tags" });
     }
     toggleLanguage(code, on = !this.languages.has(code)) {
@@ -2447,9 +2512,17 @@
       this.warningTags = list;
       this.emit("change", { what: "warnings" });
     }
+    setHiddenTags(list) {
+      this.hiddenTags = list;
+      this.emit("change", { what: "hidden" });
+    }
     /** Is this tag ticked? A bare name also matches plain namespaces (female:x, male:x, ...). */
     isMarked(t) {
       return this.marked.has(tagKey(t)) || PLAIN_NS.has(t.ns) && this.marked.has(t.name);
+    }
+    /** Is this tag hidden? Same matching as isMarked. */
+    isHidden(t) {
+      return this.hidden.has(tagKey(t)) || PLAIN_NS.has(t.ns) && this.hidden.has(t.name);
     }
     /** How an item should look right now (cached until the filter or the item's tags/language change). */
     classify(item) {
@@ -2468,22 +2541,26 @@
       const isMarked = markedTags.length > 0;
       const known = item.tags != null;
       const langOk = !this.languages.size || this.languages.has(item.language || "other");
+      const hideByName = new Map(this.hiddenTags.map((e) => [e.name, e]));
+      const blocked = (item.tags || []).filter((t) => this.isHidden(t)).map((t) => PLAIN_NS.has(t.ns) && hideByName.get(t.name) || { name: t.name, code: "", color: "" });
       let visible = langOk;
       if (known && this.mode === "only") visible = visible && isMarked;
-      if (known && this.mode === "hide") visible = visible && !isMarked;
+      if (blocked.length && this.hideMode === "remove") visible = false;
       return {
         visible,
         known,
-        highlighted: isMarked && this.mode !== "hide",
+        highlighted: isMarked,
         warnings,
         // all warning tags present (shown as chips even if not marked)
         markedWarnings,
-        picked: markedOther.map((t) => t.name)
+        picked: markedOther.map((t) => t.name),
         // other ticked tags, shown by name
+        blocked
+        // hidden tags present: the card is blurred out (or removed, see hideMode)
       };
     }
     toJSON() {
-      return { mode: this.mode, marked: [...this.marked], languages: [...this.languages] };
+      return { mode: this.mode, hideMode: this.hideMode, marked: [...this.marked], hidden: [...this.hidden], languages: [...this.languages] };
     }
   };
   var AreaStore = class extends Emitter {
@@ -2589,15 +2666,27 @@
     } catch {
     }
   }
-  function readView() {
+  function readView({ back = false } = {}) {
     const part = location.hash.slice(1).split("&").find((p) => p.startsWith(PREFIX));
     if (part) {
-      const state = parse(part.slice(PREFIX.length));
-      if (state) save(here(), state);
+      const state2 = parse(part.slice(PREFIX.length));
+      if (state2) save(here(), state2);
       stripHash();
-      if (state) return state;
+      if (state2) return state2;
     }
-    return load(here());
+    const state = load(here());
+    if (state?.p && !back) {
+      delete state.p;
+      save(here(), state);
+    }
+    return state;
+  }
+  function openedByHistory() {
+    try {
+      return performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+    } catch {
+      return false;
+    }
   }
   function writeView(state) {
     save(here(), state);
@@ -2755,18 +2844,22 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .progress[hidden] { display: none; }
 
 .toolbar > * { flex-shrink: 0; }
-.toolbar .ic { display: none; }
+/* Every button has an icon beside its label; narrow toolbars drop the labels. */
+.toolbar .ic { display: inline; line-height: 1; }
+.toolbar .btn:has(.ic) { gap: 5px; }
+.toolbar .tagsbtn .ic { display: inline-flex; }
+.toolbar .tagsbtn .ic svg { display: block; }
 .toolbar .seg button { display: inline-flex; align-items: center; gap: 4px; }
 .toolbar .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.85em; font-weight: 700; }
 .toolbar .count[hidden] { display: none; }
 .toolbar .sort { position: relative; display: inline-flex; align-items: center; padding: 0; }
 .toolbar .btn, .toolbar .seg, .toolbar .num, .toolbar label.check { box-sizing: border-box; height: 30px; }
 .toolbar .btn { display: inline-flex; align-items: center; }
-.toolbar .sort .ic { line-height: 1; }
+.toolbar .sort .ic { line-height: 1; padding-left: 9px; }
 .toolbar .sort select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 6px; cursor: pointer; }
 .toolbar .sort select option { background: var(--bg-2); color: var(--fg); }
 .toolbar .wide { display: contents; }
-.toolbar .stats.short, .toolbar .more { display: none; }
+.toolbar .stats.short, .toolbar .more, .menu .sort-row { display: none; }
 .toolbar .stats.short { cursor: default; }
 .toolbar .stats.full { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -2798,21 +2891,23 @@ label.check input { accent-color: var(--accent); margin: 0; }
   .toolbar .stats.short, .toolbar .more { display: inline-block; }
 }
 /* Narrow (phones): icons instead of labels, no brand. */
-@container area (max-width: 720px) {
+@container area (max-width: 800px) {
   .toolbar { gap: 5px; padding: 6px; }
   .toolbar > .brand { display: none; }
   .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }
   .toolbar .count { margin-left: 4px; padding: 0 4px; }
-  .toolbar .seg .lbl, .toolbar .load .lbl { display: none; }
-  .toolbar .seg .ic, .toolbar .load .ic { display: inline; }
-  .toolbar .sort .ic { display: inline; padding: 4px 8px; }
+  .toolbar .lbl { display: none; }
+  .toolbar .btn:has(.ic) { gap: 0; }
+  .toolbar .load .ic { font-size: 1.2em; }
+  .toolbar .sort .ic { padding: 4px 8px; }
   .toolbar .sort select { position: absolute; inset: 0; width: 100%; opacity: 0; }
   .toolbar .progress { width: 36px; }
   .toolbar .btn { padding: 4px 8px; }
 }
-/* Very narrow: the stats live only in the ⋯ menu. */
+/* Very narrow: the stats and the sort live only in the ⋯ menu. */
 @container area (max-width: 380px) {
-  .toolbar .stats.short { display: none; }
+  .toolbar .stats.short, .toolbar .sort { display: none; }
+  .menu .sort-row { display: flex; }
 }
 
 /* ---------- panel ---------- */
@@ -2862,6 +2957,23 @@ label.check input { accent-color: var(--accent); margin: 0; }
   cursor: pointer;
 }
 .tag.pill .x:hover { background: var(--bg-3); color: var(--fg); }
+/* picked tags: click flips highlight / hide; a hidden one is black and struck through */
+.tag.pill[role="button"] { cursor: pointer; }
+.tag.pill.hide { background: #000; border-color: #000; color: #fff; }
+.tag.pill.hide .name { text-decoration: line-through; }
+.tag.pill.hide .ns, .tag.pill.hide .count, .tag.pill.hide .x { color: #bbb; }
+.tag.pill.hide .x:hover { background: #333; color: #fff; }
+.sug .sug-hide {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+  align-self: center;
+}
+.sug .sug-hide:hover { background: #000; border-color: #000; color: #fff; }
 .finder { position: relative; }
 .sugs {
   position: absolute;
@@ -2914,6 +3026,18 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .card:hover { transform: translateY(-2px); }
 .card.hl { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+/* hide tags: like a blacklisted gallery on nhentai (faded and blurred, clearer
+   on hover), but on the parts of the card, so the hide-tag chip stays sharp */
+.card.blocked { background: color-mix(in srgb, var(--bg-2) 10%, transparent); }
+.card.blocked .thumb { background: none; }
+.card.blocked .thumb > img,
+.card.blocked .title,
+.card.blocked .ov:not(.tl),
+.card.blocked .ov.tl > :not(.hide) { opacity: 0.1; filter: blur(5px); will-change: filter; }
+.card.blocked:hover .thumb > img,
+.card.blocked:hover .title,
+.card.blocked:hover .ov:not(.tl),
+.card.blocked:hover .ov.tl > :not(.hide) { opacity: 0.2; filter: blur(0); }
 .card.hidden { display: none; }
 .card.dim { opacity: 0.35; }
 
@@ -2939,6 +3063,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .chip.warn { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
 .chip.warn.off { opacity: 0.55; }
+.chip.warn.hide { --chip-bg: var(--hl, #000); }
 .chip.warn.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
 /* image code: fixed small size, whatever the image is */
 .chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
@@ -3067,6 +3192,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tip .tg.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
 .tag .chip.warn { margin-right: 2px; }
 .tip .tg.mark { outline: 1px solid var(--accent); }
+.tip .tg.hide, .tip .tg.mark.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
 
 /* ---------- dialog ---------- */
 .dialog-back {
@@ -3274,10 +3400,10 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/view/badge.js
-  function highlightBadge(w, { off = false } = {}) {
+  function highlightBadge(w, { off = false, hide = false } = {}) {
     const img = isImageCode(w.code);
     const plain = !w.color && (img || /\p{Extended_Pictographic}/u.test(w.code));
-    const el = h("span", { class: ["chip", "warn", img && "img", plain && "plain", off && "off"], title: w.name });
+    const el = h("span", { class: ["chip", "warn", hide && "hide", img && "img", plain && "plain", off && "off"], title: hide ? `${w.name} (hide tag)` : w.name });
     if (w.color) {
       el.style.setProperty("--hl", w.color);
       el.style.setProperty("--hl-fg", textOn(w.color));
@@ -3298,25 +3424,29 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/view/highlighteditor.js
-  var DEFAULT_COLOR = "#e5484d";
-  function highlightEditor({ site: site2, ctx }) {
-    const stored = () => settings.site(site2.id).warningTags;
-    let rows = cleanList(stored() || site2.warningTags).map((e) => ({ ...e }));
+  function highlightEditor({ site: site2, ctx, hide = false }) {
+    const DEFAULT_COLOR = hide ? "#000000" : "#e5484d";
+    const key = hide ? "hiddenTags" : "warningTags";
+    const defaults = () => hide ? siteHidden(site2) : site2.warningTags;
+    const word = hide ? "hide" : "highlight";
+    const stored = () => settings.site(site2.id)[key];
+    let rows = cleanList(stored() || defaults()).map((e) => ({ ...e }));
     const apply = (list) => {
       const f = ctx.filter;
       if (!f) return;
-      const before = new Set(f.warningTags.map((e) => e.name));
+      const before = new Set((hide ? f.hiddenTags : f.warningTags).map((e) => e.name));
       const active = activeList(list);
       const now = new Set(active.map((e) => e.name));
-      f.setWarningTags(active);
+      hide ? f.setHiddenTags(active) : f.setWarningTags(active);
+      const set = (names, on) => hide ? f.setHidden(names, on) : f.setTags(names, on);
       const added = [...now].filter((n) => !before.has(n));
       const gone = [...before].filter((n) => !now.has(n));
-      if (gone.length) f.setTags(gone, false);
-      if (added.length) f.setTags(added, true);
+      if (gone.length) set(gone, false);
+      if (added.length) set(added, true);
     };
     const save2 = () => {
       const list = cleanList(rows);
-      settings.setSite(site2.id, "warningTags", list);
+      settings.setSite(site2.id, key, list);
       apply(list);
     };
     const body = h("div", { class: "hl-rows" });
@@ -3340,13 +3470,13 @@ html[data-hqol-reader] > body { display: none !important; }
         ),
         ...rows.map((r, i) => row(r, i, names))
       );
-      if (!rows.length) body.append(h("div", { class: "hint", text: "No highlight tags. Add one below." }));
+      if (!rows.length) body.append(h("div", { class: "hint", text: `No ${word} tags. Add one below.` }));
     };
     const row = (r, i, names) => {
       const preview = h("span", { class: "hl-preview" });
       const showPreview = () => {
         const e = cleanEntry(r);
-        clear(preview).append(e ? highlightBadge(e, { off: !r.enabled }) : "");
+        clear(preview).append(e ? highlightBadge(e, { off: !r.enabled, hide }) : "");
       };
       showPreview();
       const name = cleanEntry(r)?.name;
@@ -3446,7 +3576,7 @@ html[data-hqol-reader] > body { display: none !important; }
           rows = importList(await f.text()).map((x) => ({ ...x }));
           save2();
           render();
-          toast(`Imported ${rows.length} highlight tags`);
+          toast(`Imported ${rows.length} ${word} tags`);
         } catch (err) {
           toast(`Import failed: ${err.message}`, { bad: true });
         }
@@ -3473,8 +3603,8 @@ html[data-hqol-reader] > body { display: none !important; }
           class: "btn",
           text: "Export",
           onclick: () => {
-            const blob = new Blob([exportList(site2.id, rows)], { type: "application/json" });
-            const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-highlight-${site2.id}.json` });
+            const blob = new Blob([exportList(site2.id, rows, `${word}-tags`)], { type: "application/json" });
+            const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-${word}-${site2.id}.json` });
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
           }
@@ -3485,9 +3615,9 @@ html[data-hqol-reader] > body { display: none !important; }
           class: "btn ghost",
           text: "Reset to defaults",
           onclick: () => {
-            settings.setSite(site2.id, "warningTags", null);
-            rows = cleanList(site2.warningTags).map((e) => ({ ...e }));
-            apply(site2.warningTags);
+            settings.setSite(site2.id, key, null);
+            rows = cleanList(defaults()).map((e) => ({ ...e }));
+            apply(defaults());
             render();
           }
         })
@@ -3497,9 +3627,9 @@ html[data-hqol-reader] > body { display: none !important; }
 
   // src/view/settings.js
   var SHORTCUTS = [
-    ["highlight", "Mode: highlight"],
-    ["only", "Mode: only ticked"],
-    ["hide", "Mode: hide ticked"],
+    ["all", "Mode: all (highlight ticked tags)"],
+    ["only", "Mode: only galleries with highlighted tags"],
+    ["hideMode", "Hidden galleries: blur / remove"],
     ["panel", "Open or close the tag panel"],
     ["load", "Load the next page"],
     ["prev", "Previous page"],
@@ -3622,13 +3752,20 @@ html[data-hqol-reader] > body { display: none !important; }
         'Offers to continue where you stopped, and shows "12/42" on the cards.'
       ),
       h("h3", { text: "Filtering" }),
-      field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),
+      field("Default mode", select("mode", [["all", "All (highlight ticked tags)"], ["only", "Only galleries with highlighted tags"]])),
+      field("Galleries with a hidden tag", select("hideMode", [["blur", "Blur (hover to see)"], ["remove", "Remove"]])),
       h("h3", { text: `Highlight tags (${site2.name})` }),
       h("div", {
         class: "hint",
         text: 'Shown as chips on cards and ticked by default. "Shown as" can be text, an emoji or an image URL (shown small); empty shows the tag name. Changes save at once.'
       }),
       highlightEditor({ site: site2, ctx }),
+      h("h3", { text: `Hide tags (${site2.name})` }),
+      h("div", {
+        class: "hint",
+        text: "Galleries with one of these tags are blurred out (hover to see them) or removed, with a black chip on the card. Ticked by default; tick or untick them in the tag panel. Same fields as highlight tags."
+      }),
+      highlightEditor({ site: site2, ctx, hide: true }),
       h("h3", { text: "Network & cache" }),
       field("Forget galleries not seen for (days)", number("galleryDays", 1, 365)),
       field("Max galleries per site", number("galleryMax", 500, 2e5, 500), "Least recently seen are removed first."),
@@ -3718,6 +3855,7 @@ html[data-hqol-reader] > body { display: none !important; }
 
   // src/view/card.js
   var SIZES_PX = { s: 200, m: 260, l: 340 };
+  var MAX_TALL = 1.6;
   function createCard(item, { onRetry, onInfo } = {}) {
     const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
     const tl = h("div", { class: "ov tl" });
@@ -3763,8 +3901,9 @@ html[data-hqol-reader] > body { display: none !important; }
           img.srcset = it.srcset;
         }
       }
-      if (it.w && it.h) thumb.style.aspectRatio = `${it.w} / ${it.h}`;
+      if (it.w && it.h) thumb.style.aspectRatio = it.h / it.w > MAX_TALL ? `1 / ${MAX_TALL}` : `${it.w} / ${it.h}`;
       clear(tl);
+      for (const w of cls.blocked) tl.append(highlightBadge(w, { hide: true }));
       for (const w of cls.warnings) {
         const on = cls.markedWarnings.includes(w);
         tl.append(highlightBadge(w, { off: !on }));
@@ -3782,6 +3921,7 @@ html[data-hqol-reader] > body { display: none !important; }
         br.append(h("span", { class: ["chip", "lang", b.flag && "flag"], text: b.text, title: LANGUAGES[it.language] || it.language }));
       }
       el.classList.toggle("hl", cls.highlighted);
+      el.classList.toggle("blocked", cls.blocked.length > 0);
       el.classList.toggle("hidden", !cls.visible);
       if (it.status === "loading") {
         state.hidden = false;
@@ -3885,7 +4025,7 @@ html[data-hqol-reader] > body { display: none !important; }
     }
     render(getInfo) {
       this.getInfo = getInfo;
-      const { item, cls, isMarked } = getInfo();
+      const { item, cls, isMarked, isHidden } = getInfo();
       clear(this.el);
       const preview = settings.get("hoverPreview") && item.thumb;
       this.el.classList.toggle("wide", !!preview);
@@ -3928,7 +4068,7 @@ html[data-hqol-reader] > body { display: none !important; }
         side.append(h("div", { class: "muted", text: "No tags" }));
         return;
       }
-      const warnNames = new Set(cls.warnings.map((w) => w.name));
+      const warnNames = new Set([...cls.warnings, ...cls.blocked].map((w) => w.name));
       const groups = /* @__PURE__ */ new Map();
       for (const t of item.tags) {
         const ns = PLAIN_NS.has(t.ns) && t.ns !== "female" && t.ns !== "male" && t.ns !== "mixed" ? "tag" : t.ns;
@@ -3936,6 +4076,11 @@ html[data-hqol-reader] > body { display: none !important; }
         groups.get(ns).push(t);
       }
       const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b));
+      if (cls.blocked.length) {
+        side.append(h("div", { class: "ns-row" }, cls.blocked.map(
+          (w) => h("span", { class: "tg hide", text: w.name, title: "Hide tag", style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null })
+        )));
+      }
       if (cls.warnings.length) {
         side.append(h("div", { class: "ns-row" }, cls.warnings.map(
           (w) => h("span", { class: "tg warn", text: w.name, style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null })
@@ -3950,7 +4095,7 @@ html[data-hqol-reader] > body { display: none !important; }
             "div",
             { class: "ns-row" },
             h("span", { class: "ns-name", text: `${ns}:` }),
-            tags.map((t) => h("span", { class: ["tg", isMarked?.(t) && "mark"], text: t.name }))
+            tags.map((t) => h("span", { class: ["tg", isMarked?.(t) && "mark", isHidden?.(t) && "hide"], text: t.name }))
           )
         );
       }
@@ -3979,14 +4124,25 @@ html[data-hqol-reader] > body { display: none !important; }
 
   // src/view/area.js
   var MODES = [
-    ["highlight", "Highlight", "★", "Mark galleries with ticked tags (h)"],
-    ["only", "Only", "◎", "Show only galleries with ticked tags (o)"],
-    ["hide", "Hide", "⊘", "Hide galleries with ticked tags (x)"]
+    ["all", "All", "▦", "All galleries, ticked tags highlighted (h)"],
+    ["only", "Only", "◎", "Only galleries with a highlighted tag (o)"]
   ];
+  var HIDE_MODES = {
+    blur: ["Blur", "▒", "Galleries with a hidden tag are blurred (x: remove them instead)"],
+    remove: ["Remove", "⊘", "Galleries with a hidden tag are removed (x: blur them instead)"]
+  };
   var MAX_SUGGESTIONS = 12;
+  function tagIcon() {
+    return svg(
+      "svg",
+      { viewBox: "0 0 24 24", width: "15", height: "15", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linejoin": "round", "aria-hidden": "true" },
+      svg("path", { d: "M3 4.5V11l9.5 9.5a1.5 1.5 0 0 0 2.1 0l5.9-5.9a1.5 1.5 0 0 0 0-2.1L11 3H4.5A1.5 1.5 0 0 0 3 4.5Z" }),
+      svg("circle", { cx: "7.5", cy: "7.5", r: "1.5", fill: "currentColor", stroke: "none" })
+    );
+  }
   var SORTS = [
     ["default", "Site order"],
-    ["warn-first", "Ticked first"],
+    ["warn-first", "Highlighted first"],
     ["fav-first", "Favorites first"],
     ["pages-desc", "Most pages"],
     ["pages-asc", "Fewest pages"]
@@ -4059,7 +4215,8 @@ html[data-hqol-reader] > body { display: none !important; }
     // ---------- toolbar ----------
     // One row on every screen. The area is a size container: as it narrows, the
     // stats get short, the extras (pages per load, settings, site view)
-    // move into the ⋯ menu, and then the labels turn into icons (styles.css).
+    // move into the ⋯ menu, and then the labels go, leaving each button's icon,
+    // the same one it shows beside its label on wide screens (styles.css).
     buildToolbar() {
       const paginate = this.area.paginate;
       this.modeBtns = MODES.map(
@@ -4070,16 +4227,30 @@ html[data-hqol-reader] > body { display: none !important; }
           h("span", { class: "lbl", text: label })
         )
       );
+      this.hideBtn = h(
+        "button",
+        { class: "btn hidemode", onclick: () => this.actions.toggleHideMode() },
+        this.hideIc = h("span", { class: "ic" }),
+        this.hideLbl = h("span", { class: "lbl" })
+      );
       this.statsEl = h("span", { class: "stats full" });
       this.statsShort = h("span", { class: "stats short", title: "Shown / loaded" });
       this.progress = h("div", { class: "progress", hidden: true }, this.progressBar = h("i"));
       this.tagCount = h("b", { class: "count" });
-      this.panelBtn = h("button", { class: "btn", title: "Tag panel (t)", onclick: () => this.togglePanel() }, "Tags", this.tagCount);
-      this.sortSel = h(
+      this.panelBtn = h(
+        "button",
+        { class: "btn tagsbtn", title: "Tag panel (t)", "aria-label": "Tags", onclick: () => this.togglePanel() },
+        h("span", { class: "ic" }, tagIcon()),
+        h("span", { class: "lbl", text: "Tags" }),
+        this.tagCount
+      );
+      const sortSelect = () => h(
         "select",
         { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
         SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v }))
       );
+      this.sortSel = sortSelect();
+      this.menuSort = sortSelect();
       const sort = h("label", { class: "btn sort" }, h("span", { class: "ic", text: "⇅" }), this.sortSel);
       const pages = () => parseInt(this.loadInput.value, 10) || 1;
       const syncPages = (from, to) => to.value = from.value;
@@ -4088,8 +4259,8 @@ html[data-hqol-reader] > body { display: none !important; }
       this.loadBtn = h(
         "button",
         { class: "btn load", title: "Load more pages (l)", onclick: () => this.actions.loadMore(pages()) },
-        h("span", { class: "lbl", text: "Load more" }),
-        h("span", { class: "ic", text: "+More" })
+        h("span", { class: "ic", text: "+" }),
+        h("span", { class: "lbl", text: "Load more" })
       );
       const settingsBtn = () => h("button", { class: "btn icon", text: "⚙", title: "Settings (s)", onclick: () => {
         this.closeMenu();
@@ -4104,6 +4275,7 @@ html[data-hqol-reader] > body { display: none !important; }
         { class: "menu", hidden: true },
         h("div", { class: "menu-head" }, h("span", { class: "brand", text: "HQoL – Your QoL H Tools" }), this.menuStats = h("span", { class: "stats" })),
         paginate ? h("label", { class: "menu-row" }, "Pages per load", this.menuPages) : null,
+        h("label", { class: "menu-row sort-row" }, "Sort", this.menuSort),
         h("button", { class: "menu-row item", onclick: () => {
           this.closeMenu();
           this.actions.openSettings();
@@ -4119,6 +4291,7 @@ html[data-hqol-reader] > body { display: none !important; }
         { class: "toolbar" },
         h("span", { class: "brand", text: "HQoL", title: "HQoL – Your QoL H Tools" }),
         h("div", { class: "seg" }, this.modeBtns),
+        this.hideBtn,
         this.panelBtn,
         sort,
         h("span", { class: "sep wide" }),
@@ -4155,8 +4328,14 @@ html[data-hqol-reader] > body { display: none !important; }
     syncToolbar() {
       if (!this.primary) return;
       this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
+      const [label, icon, title] = HIDE_MODES[this.filter.hideMode];
+      this.hideLbl.textContent = label;
+      this.hideIc.textContent = icon;
+      this.hideBtn.title = title;
+      this.hideBtn.setAttribute("aria-label", `Hidden galleries: ${label}`);
+      this.hideBtn.classList.toggle("on", this.filter.hideMode === "remove");
       this.panelBtn.classList.toggle("on", !this.panel?.hidden);
-      const ticked = this.filter.marked.size;
+      const ticked = this.filter.marked.size + this.filter.hidden.size;
       this.tagCount.textContent = ticked ? String(ticked) : "";
       this.tagCount.hidden = !ticked;
       const remaining = this.store.pageMax - this.store.pageLoaded;
@@ -4258,25 +4437,61 @@ html[data-hqol-reader] > body { display: none !important; }
           )
         )
       );
+      const hideKeys = f.hiddenTags.map((w) => w.name);
+      panel.append(
+        h(
+          "div",
+          null,
+          h(
+            "div",
+            { class: "group-head" },
+            "Hide tags",
+            hideKeys.length ? null : h("span", { class: "muted", text: "(none: add them in settings)" }),
+            h("span", { class: "grow" }),
+            hideKeys.length ? h("button", { class: "link", text: "All", onclick: () => f.setHidden(hideKeys, true) }) : null,
+            hideKeys.length ? h("button", { class: "link", text: "None", onclick: () => f.setHidden(hideKeys, false) }) : null
+          ),
+          h(
+            "div",
+            { class: "tags" },
+            f.hiddenTags.map(
+              (w) => this.tagChip({
+                label: shownAs(w) === w.name ? "" : w.name,
+                badge: highlightBadge(w, { hide: true }),
+                count: plainCount(counts, w.name),
+                on: f.hidden.has(w.name),
+                warn: true,
+                onchange: (on) => f.toggleHidden(w.name, on)
+              })
+            )
+          )
+        )
+      );
       const warnSet = new Set(warnKeys);
-      const picked = [...f.marked].filter((k) => !warnSet.has(k)).sort();
+      const hideSet = new Set(hideKeys);
+      const listed = (c) => PLAIN_NS.has(c.tag.ns) && (warnSet.has(c.tag.name) || hideSet.has(c.tag.name));
+      const picked = [
+        ...[...f.marked].filter((k) => !warnSet.has(k)).map((key) => ({ key, hide: false })),
+        ...[...f.hidden].filter((k) => !hideSet.has(k)).map((key) => ({ key, hide: true }))
+      ].sort((a, b) => a.key.localeCompare(b.key));
       const q = this.tagQuery.trim().toLowerCase();
       let sugs = [];
       if (q) {
-        sugs = [...counts.values()].filter((c) => !f.marked.has(c.key) && !(PLAIN_NS.has(c.tag.ns) && warnSet.has(c.tag.name))).map((c) => ({ c, at: c.tag.name.startsWith(q) || c.key.startsWith(q) ? 0 : c.key.includes(q) ? 1 : -1 })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.c.count - a.c.count || a.c.key.localeCompare(b.c.key)).slice(0, MAX_SUGGESTIONS).map((x) => x.c);
+        sugs = [...counts.values()].filter((c) => !f.marked.has(c.key) && !f.hidden.has(c.key) && !listed(c)).map((c) => ({ c, at: c.tag.name.startsWith(q) || c.key.startsWith(q) ? 0 : c.key.includes(q) ? 1 : -1 })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.c.count - a.c.count || a.c.key.localeCompare(b.c.key)).slice(0, MAX_SUGGESTIONS).map((x) => x.c);
       }
       this.sugIndex = Math.min(this.sugIndex || 0, Math.max(0, sugs.length - 1));
-      const add = (key) => {
+      const add = (key, hide = false) => {
         this.tagQuery = "";
         this.sugIndex = 0;
         this.keepSearchFocus = true;
-        f.toggleTag(key, true);
+        hide ? f.toggleHidden(key, true) : f.toggleTag(key, true);
         this.renderPanel();
       };
       const search = h("input", {
         class: "search",
         type: "search",
         placeholder: "Find a tag…",
+        title: "Enter: highlight the tag. Shift+Enter: hide galleries with it",
         autocomplete: "off",
         value: this.tagQuery,
         oninput: (e) => {
@@ -4292,7 +4507,7 @@ html[data-hqol-reader] > body { display: none !important; }
             this.renderPanel();
           } else if (e.key === "Enter") {
             e.preventDefault();
-            if (sugs[this.sugIndex]) add(sugs[this.sugIndex].key);
+            if (sugs[this.sugIndex]) add(sugs[this.sugIndex].key, e.shiftKey);
           } else if (e.key === "Escape") {
             e.stopPropagation();
             this.tagQuery = "";
@@ -4314,21 +4529,46 @@ html[data-hqol-reader] > body { display: none !important; }
             "Tags",
             h("span", { class: "muted", text: picked.length ? "" : "(none picked)" }),
             h("span", { class: "grow" }),
-            picked.length ? h("button", { class: "link", text: "Clear", onclick: () => f.setTags(picked, false) }) : null
+            picked.length ? h("button", {
+              class: "link",
+              text: "Clear",
+              onclick: () => {
+                f.setTags(picked.filter((p) => !p.hide).map((p) => p.key), false);
+                f.setHidden(picked.filter((p) => p.hide).map((p) => p.key), false);
+              }
+            }) : null
           ),
           h(
             "div",
             { class: "tags picked" },
-            picked.map((key) => {
+            picked.map(({ key, hide }) => {
               const [ns, name] = nsOf(key);
               const n = counts.get(key)?.count;
+              const flip = () => hide ? f.toggleTag(key, true) : f.toggleHidden(key, true);
               return h(
                 "span",
-                { class: "tag on pill" },
+                {
+                  class: ["tag on pill", hide && "hide"],
+                  role: "button",
+                  tabindex: "0",
+                  title: hide ? `Hidden: ${key}. Click to highlight it instead` : `Highlighted: ${key}. Click to hide it instead`,
+                  onclick: flip,
+                  onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), flip())
+                },
+                hide ? h("span", { class: "ic", text: "⊘" }) : null,
                 ns ? h("span", { class: "ns", text: `${ns}:` }) : null,
                 h("span", { class: "name", text: name }),
                 n != null ? h("span", { class: "count", text: String(n) }) : null,
-                h("button", { class: "x", text: "×", title: `Remove ${key}`, "aria-label": `Remove ${key}`, onclick: () => f.toggleTag(key, false) })
+                h("button", {
+                  class: "x",
+                  text: "×",
+                  title: `Remove ${key}`,
+                  "aria-label": `Remove ${key}`,
+                  onclick: (e) => {
+                    e.stopPropagation();
+                    hide ? f.toggleHidden(key, false) : f.toggleTag(key, false);
+                  }
+                })
               );
             }),
             h(
@@ -4357,7 +4597,18 @@ html[data-hqol-reader] > body { display: none !important; }
                     },
                     c.tag.ns !== "tag" ? h("span", { class: "ns", text: `${c.tag.ns}:` }) : null,
                     h("span", { class: "name", text: c.tag.name }),
-                    h("span", { class: "count", text: String(c.count) })
+                    h("span", { class: "count", text: String(c.count) }),
+                    h("button", {
+                      class: "sug-hide",
+                      text: "⊘",
+                      title: "Hide galleries with this tag (Shift+Enter)",
+                      "aria-label": `Hide ${c.key}`,
+                      onmousedown: (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        add(c.key, true);
+                      }
+                    })
                   )
                 ) : h("div", { class: "sug none", text: counts.size ? "No tag matches" : "Tags appear as galleries load" })
               ) : null
@@ -4385,7 +4636,7 @@ html[data-hqol-reader] > body { display: none !important; }
     }
     // ---------- grid ----------
     info(item) {
-      return { item, cls: this.filter.classify(item), isMarked: (t) => this.filter.isMarked(t) };
+      return { item, cls: this.filter.classify(item), isMarked: (t) => this.filter.isMarked(t), isHidden: (t) => this.filter.isHidden(t) };
     }
     onAdd(items) {
       const frag = document.createDocumentFragment();
@@ -4413,7 +4664,7 @@ html[data-hqol-reader] > body { display: none !important; }
       this.sortTimer = setTimeout(() => {
         const mode = settings.get("sort");
         const list = this.store.list();
-        if (this.sortSel) this.sortSel.value = mode;
+        if (this.sortSel) this.sortSel.value = this.menuSort.value = mode;
         const idx = new Map(list.map((it, i) => [it.id, i]));
         const key = {
           default: () => 0,
@@ -4464,18 +4715,20 @@ html[data-hqol-reader] > body { display: none !important; }
       this.progress.title = `Tags: ${done2} / ${total}`;
     }
     renderStats() {
-      let shown = 0, hidden = 0, pending = 0, failed = 0;
+      let shown = 0, hidden = 0, blurred = 0, pending = 0, failed = 0;
       for (const it of this.store.items.values()) {
         const c = this.filter.classify(it);
         if (c.visible) shown++;
         else hidden++;
+        if (c.visible && c.blocked.length) blurred++;
         if (it.tags == null) it.status === "error" ? failed++ : pending++;
       }
       const s = this.store;
       const pages = s.pageLoaded > s.pageFirst ? `${s.pageFirst}–${s.pageLoaded}` : `${s.pageLoaded}`;
       const parts = [
         ["Shown", shown],
-        ["Hidden", hidden]
+        ["Hidden", hidden],
+        ...blurred ? [["Blurred", blurred]] : []
       ];
       const el = this.statsEl || this.miniStats;
       if (!el) return;
@@ -4600,6 +4853,7 @@ html[data-hqol-reader] > body { display: none !important; }
             ctx.filter.setMode(m);
             settings.set("mode", m);
           },
+          toggleHideMode: () => ctx.toggleHideMode(),
           loadMore: (n) => this.loadMore(n),
           retry: (it) => this.needInfo(it, 100, true),
           needInfo: (it, p) => this.needInfo(it, p),
@@ -5749,10 +6003,11 @@ html[data-hqol-reader] > body { display: none !important; }
       if (action === "view") app.toggleView();
       else if (action === "settings") app.openSettings();
       else if (!main || !action) handled = false;
-      else if (action === "highlight" || action === "only" || action === "hide") {
+      else if (action === "all" || action === "only") {
         app.filter.setMode(action);
         settings.set("mode", action);
-      } else if (action === "panel") main.view.togglePanel();
+      } else if (action === "hideMode") app.toggleHideMode();
+      else if (action === "panel") main.view.togglePanel();
       else if (action === "load") main.loadMore(1);
       else if ((action === "next" || action === "prev") && main.area.paginate && app.site.pageHref) {
         const s = main.store;
@@ -5803,6 +6058,12 @@ html[data-hqol-reader] > body { display: none !important; }
     bind(app);
     initFavorites(app);
     app.openSettings = () => openSettings({ site: site2, ctx: app, onClose: () => app.remount() });
+    app.toggleHideMode = () => {
+      if (!app.filter) return;
+      const m = app.filter.hideMode === "blur" ? "remove" : "blur";
+      app.filter.setHideMode(m);
+      settings.set("hideMode", m);
+    };
     app.toggleView = () => {
       settings.set("enabled", !settings.get("enabled"));
       app.remount();
@@ -5811,7 +6072,7 @@ html[data-hqol-reader] > body { display: none !important; }
       const main = app.page?.primary;
       if (!main || !app.filter) return null;
       const f = app.filter.toJSON();
-      const state = { m: f.mode, t: f.marked, l: f.languages };
+      const state = { m: f.mode, b: f.hideMode, t: f.marked, x: f.hidden, l: f.languages };
       if (main.store.pageLoaded > main.store.pageFirst) state.p = main.store.pageLoaded;
       return state;
     };
@@ -5822,6 +6083,8 @@ html[data-hqol-reader] > body { display: none !important; }
       writeView(state);
       settings.setSite(site2.id, "marked", f.marked);
       settings.setSite(site2.id, "seenHighlights", app.filter.warningTags.map((w) => w.name));
+      settings.setSite(site2.id, "hidden", f.hidden);
+      settings.setSite(site2.id, "seenHidden", app.filter.hiddenTags.map((w) => w.name));
       settings.setSite(site2.id, "languages", f.languages);
     };
     app.fallback = (msg) => {
@@ -5850,7 +6113,7 @@ html[data-hqol-reader] > body { display: none !important; }
       await site2.ready?.();
       initShortcuts(app);
       app.liveDocument = document;
-      app.remount();
+      app.remount({ keepPages: openedByHistory() });
       watchRoutes(app);
       setTimeout(() => {
         app.cache.prune();
@@ -5865,6 +6128,7 @@ html[data-hqol-reader] > body { display: none !important; }
   }
   function watchRoutes(app) {
     let last = routeKey();
+    let popped = false;
     const check = () => {
       const k = routeKey();
       if (k === last) return;
@@ -5874,11 +6138,17 @@ html[data-hqol-reader] > body { display: none !important; }
         return;
       }
       app.liveDocument = null;
-      log.debug("route change", k);
-      app.remount();
+      log.debug("route change", k, popped ? "(back/forward)" : "");
+      app.remount({ keepPages: popped });
     };
     setInterval(check, ROUTE_POLL_MS);
-    window.addEventListener("popstate", () => setTimeout(check, 0));
+    window.addEventListener("popstate", () => {
+      popped = true;
+      setTimeout(() => {
+        check();
+        popped = false;
+      }, 0);
+    });
   }
   function unmount(app) {
     app.queue.clear();
@@ -5888,13 +6158,13 @@ html[data-hqol-reader] > body { display: none !important; }
     app.floating?.remove();
     app.floating = null;
   }
-  function remount(app) {
+  function remount(app, { keepPages = true } = {}) {
     unmount(app);
     ensurePageStyle();
     const { site: site2 } = app;
     const route = site2.route(location);
     log.debug("route", route.type, route);
-    const restore = readView();
+    const restore = readView({ back: keepPages });
     const siteCfg = settings.site(site2.id);
     const allHighlight = cleanList(siteCfg.warningTags || site2.warningTags);
     const warningTags = activeList(allHighlight);
@@ -5902,11 +6172,20 @@ html[data-hqol-reader] > body { display: none !important; }
     const seen = new Set(siteCfg.seenHighlights || []);
     const fresh = warningTags.map((w) => w.name).filter((n) => !seen.has(n));
     const marked = restore?.t || siteCfg.marked || [];
+    const allHidden = cleanList(siteCfg.hiddenTags || siteHidden(site2));
+    const hiddenTags = activeList(allHidden);
+    const offHidden = new Set(allHidden.filter((w) => !w.enabled).map((w) => w.name));
+    const seenHidden = new Set(siteCfg.seenHidden || []);
+    const freshHidden = hiddenTags.map((w) => w.name).filter((n) => !seenHidden.has(n));
+    const hidden = restore?.x || siteCfg.hidden || [];
     app.filter = new FilterState({
       mode: restore?.m || settings.get("mode"),
+      hideMode: restore?.b || settings.get("hideMode"),
       marked: [.../* @__PURE__ */ new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
+      hidden: [.../* @__PURE__ */ new Set([...hidden, ...freshHidden])].filter((k) => !offHidden.has(k)),
       languages: restore?.l || siteCfg.languages || [],
-      warningTags
+      warningTags,
+      hiddenTags
     });
     const page = { route, controllers: [], primary: null };
     app.page = page;
@@ -5963,13 +6242,13 @@ html[data-hqol-reader] > body { display: none !important; }
     app.floating = root2.host;
   }
   function bind(app) {
-    app.remount = () => remount(app);
+    app.remount = (opts) => remount(app, opts);
     app.unmount = () => unmount(app);
   }
 
   // src/main.js
-  var VERSION = "1.1.3";
-  var BUILD = "2026-12-17T20:51:43.690Z";
+  var VERSION = "1.2.0";
+  var BUILD = "2026-12-18T06:49:12.854Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
