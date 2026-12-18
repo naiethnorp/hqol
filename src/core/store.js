@@ -2,7 +2,7 @@
 // AreaStore (one per list area: its items, order and page range).
 
 import { Emitter } from "./events.js";
-import { tagKey, highlightsOf, PLAIN_NS } from "./model.js";
+import { tagKey, highlightsOf, authorsOf, authorKey, PLAIN_NS, AUTHOR_NS } from "./model.js";
 
 /**
  * Two modes: "all" shows every gallery, "only" just those with a highlighted
@@ -21,7 +21,8 @@ export class FilterState extends Emitter {
   // marked: tags to highlight; hidden: tags whose galleries are blurred or
   // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
   // in one set at most.
-  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], highlightTags = [], hiddenTags = [] } = {}) {
+  // Author lists (highlightAuthors, hiddenAuthors) tick with authorKey(name).
+  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], highlightTags = [], hiddenTags = [], highlightAuthors = [], hiddenAuthors = [] } = {}) {
     super();
     this.mode = normMode(mode);
     this.hideMode = normHideMode(hideMode);
@@ -30,6 +31,8 @@ export class FilterState extends Emitter {
     this.languages = new Set(languages);
     this.highlightTags = highlightTags;
     this.hiddenTags = hiddenTags;
+    this.highlightAuthors = highlightAuthors;
+    this.hiddenAuthors = hiddenAuthors;
     // classify() results, per item. Valid while the filter's rev and the
     // item's tags array and language are the ones they were computed from.
     this.rev = 0;
@@ -100,14 +103,28 @@ export class FilterState extends Emitter {
     this.emit("change", { what: "hidden" });
   }
 
+  setHighlightAuthors(list) {
+    this.highlightAuthors = list;
+    this.emit("change", { what: "highlights" });
+  }
+
+  setHiddenAuthors(list) {
+    this.hiddenAuthors = list;
+    this.emit("change", { what: "hidden" });
+  }
+
   /** Is this tag ticked? A bare name also matches plain namespaces (female:x, male:x, ...). */
   isMarked(t) {
-    return this.marked.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.marked.has(t.name));
+    return this._in(this.marked, t);
+  }
+
+  _in(set, t) {
+    return set.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && set.has(t.name)) || (AUTHOR_NS.has(t.ns) && set.has(authorKey(t.name)));
   }
 
   /** Is this tag hidden? Same matching as isMarked. */
   isHidden(t) {
-    return this.hidden.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.hidden.has(t.name));
+    return this._in(this.hidden, t);
   }
 
   /** How an item should look right now (cached until the filter or the item's tags/language change). */
@@ -120,21 +137,38 @@ export class FilterState extends Emitter {
   }
 
   _classify(item) {
-    const highlights = highlightsOf(item, this.highlightTags);
-    const hlKeys = new Set(highlights.map((w) => w.name));
+    const tagHits = highlightsOf(item, this.highlightTags);
+    const authorHits = authorsOf(item, this.highlightAuthors);
+    const highlights = [...tagHits, ...authorHits];
+    const hlKeys = new Set(tagHits.map((w) => w.name));
+    const hlAuthors = new Set(authorHits.map((w) => w.name));
     const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
-    const markedHighlights = highlights.filter((w) => this.marked.has(w.name));
-    const markedOther = markedTags.filter((t) => !(PLAIN_NS.has(t.ns) && hlKeys.has(t.name)));
+    const markedHighlights = [
+      ...tagHits.filter((w) => this.marked.has(w.name)),
+      ...authorHits.filter((w) => this.marked.has(authorKey(w.name))),
+    ];
+    // Ticked tags a list entry already shows as a chip aren't repeated by name.
+    const listed = (t) => (PLAIN_NS.has(t.ns) && hlKeys.has(t.name)) || (AUTHOR_NS.has(t.ns) && hlAuthors.has(t.name));
+    const markedOther = markedTags.filter((t) => !listed(t));
     const isMarked = markedTags.length > 0;
     const known = item.tags != null;
     const langOk = !this.languages.size || this.languages.has(item.language || "other");
 
-    // Hidden tags present, as entries for chips: the hide tag's own entry
-    // (code, color) or a plain one for a picked tag.
+    // Hidden tags present, as entries for chips: the hide list's own entry
+    // (code, color) or a plain one for a picked tag; one chip per name.
     const hideByName = new Map(this.hiddenTags.map((e) => [e.name, e]));
-    const blocked = (item.tags || [])
-      .filter((t) => this.isHidden(t))
-      .map((t) => (PLAIN_NS.has(t.ns) && hideByName.get(t.name)) || { name: t.name, code: "", color: "" });
+    const hideAuthorByName = new Map(this.hiddenAuthors.map((e) => [e.name, e]));
+    const entryFor = (t) =>
+      (PLAIN_NS.has(t.ns) && hideByName.get(t.name)) ||
+      (AUTHOR_NS.has(t.ns) && this.hidden.has(authorKey(t.name)) && hideAuthorByName.get(t.name)) || { name: t.name, code: "", color: "" };
+    const blocked = [
+      ...new Map(
+        (item.tags || [])
+          .filter((t) => this.isHidden(t))
+          .map((t) => entryFor(t))
+          .map((e) => [e.name, e]),
+      ).values(),
+    ];
 
     let visible = langOk;
     if (known && this.mode === "only") visible = visible && isMarked;
@@ -144,7 +178,7 @@ export class FilterState extends Emitter {
       visible,
       known,
       highlighted: isMarked,
-      highlights, // all highlight tags present (shown as chips even if not ticked)
+      highlights, // all highlight tags and authors present (shown as chips even if not ticked)
       markedHighlights,
       picked: markedOther.map((t) => t.name), // other ticked tags, shown by name
       blocked, // hidden tags present: the card is blurred out (or removed, see hideMode)

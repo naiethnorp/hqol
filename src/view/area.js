@@ -5,7 +5,7 @@ import { h, clear, svg } from "../core/dom.js";
 import { createRoot, applyTheme } from "./root.js";
 import { createCard } from "./card.js";
 import { Tooltip } from "./tooltip.js";
-import { tagKey, PLAIN_NS } from "../core/model.js";
+import { tagKey, authorKey, isAuthorKey, PLAIN_NS, AUTHOR_NS } from "../core/model.js";
 import { langName } from "./flags.js";
 import { highlightBadge } from "./badge.js";
 import { shownAs } from "../core/highlight.js";
@@ -21,6 +21,50 @@ const HIDE_MODES = {
   remove: ["Remove", "⊘", "Galleries with a hidden tag are removed (x: blur them instead)"],
 };
 const MAX_SUGGESTIONS = 12;
+
+// The two tag panels: what each lists and how its entries are keyed.
+const PANELS = {
+  tags: {
+    setting: "panelOpen",
+    languages: true,
+    authors: false,
+    noun: "tag",
+    hlTitle: "Highlight tags",
+    hideTitle: "Hide tags",
+    pickedTitle: "Tags",
+    find: "Find a tag…",
+    lists: (f) => [f.highlightTags, f.hiddenTags],
+    keyOf: (name) => name,
+    count: (counts, name) => nsCount(counts, PLAIN_NS, name),
+    listedTag: (t, hl, hide) => PLAIN_NS.has(t.ns) && (hl.has(t.name) || hide.has(t.name)),
+  },
+  authors: {
+    setting: "authorPanelOpen",
+    languages: false,
+    authors: true,
+    noun: "author",
+    hlTitle: "Highlight authors",
+    hideTitle: "Hide authors",
+    pickedTitle: "Authors",
+    find: "Find an author…",
+    lists: (f) => [f.highlightAuthors, f.hiddenAuthors],
+    keyOf: authorKey,
+    count: (counts, name) => nsCount(counts, AUTHOR_NS, name),
+    listedTag: (t, hl, hide) => AUTHOR_NS.has(t.ns) && (hl.has(t.name) || hide.has(t.name)),
+  },
+};
+
+/** Group icon (two people) for the Authors button. */
+function groupIcon() {
+  return svg(
+    "svg",
+    { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+    svg("circle", { cx: "9", cy: "8", r: "3.5" }),
+    svg("path", { d: "M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5" }),
+    svg("path", { d: "M16 4.6a3.5 3.5 0 0 1 0 6.8" }),
+    svg("path", { d: "M18 13.8c2.1.8 3.5 3 3.5 6.2" }),
+  );
+}
 
 /** Price-tag icon for the Tags button, drawn in the text color. */
 function tagIcon() {
@@ -48,7 +92,9 @@ export class AreaView {
     this.actions = actions;
     this.primary = primary; // full toolbar + panel
     this.cards = new Map();
-    this.tagQuery = "";
+    // Per panel: search text, selected suggestion, keep focus after a re-render.
+    this.pstate = { tags: { query: "", sug: 0, keepFocus: false }, authors: { query: "", sug: 0, keepFocus: false } };
+    this.panelKey = {};
     this.busy = false;
 
     const { host, shadow, body } = createRoot("area");
@@ -66,7 +112,11 @@ export class AreaView {
     if (area.title) wrap.append(h("div", { class: "area-title" }, area.title, this.miniStats = h("span", { class: "stats" })));
     if (primary) {
       wrap.append(this.buildToolbar());
-      wrap.append((this.panel = h("div", { class: "panel", hidden: !settings.get("panelOpen") })));
+      this.panels = {
+        tags: h("div", { class: "panel", hidden: !settings.get("panelOpen") }),
+        authors: h("div", { class: "panel authors", hidden: !settings.get("authorPanelOpen") }),
+      };
+      wrap.append(this.panels.tags, this.panels.authors);
     }
     wrap.append(this.errorBox, this.empty, this.grid);
     if (area.paginate) wrap.append(this.footer, this.sentinel);
@@ -131,6 +181,9 @@ export class AreaView {
     this.tagCount = h("b", { class: "count" });
     this.panelBtn = h("button", { class: "btn tagsbtn", title: "Tag panel (t)", "aria-label": "Tags", onclick: () => this.togglePanel() },
       h("span", { class: "ic" }, tagIcon()), h("span", { class: "lbl", text: "Tags" }), this.tagCount);
+    this.authorCount = h("b", { class: "count" });
+    this.authorBtn = h("button", { class: "btn tagsbtn", title: "Author panel: artists, groups, circles (a)", "aria-label": "Authors", onclick: () => this.togglePanel(undefined, "authors") },
+      h("span", { class: "ic" }, groupIcon()), h("span", { class: "lbl", text: "Authors" }), this.authorCount);
     const sortSelect = () =>
       h(
         "select",
@@ -171,6 +224,7 @@ export class AreaView {
       h("div", { class: "seg" }, this.modeBtns),
       this.hideBtn,
       this.panelBtn,
+      this.authorBtn,
       sort,
       h("span", { class: "sep wide" }),
       this.statsEl,
@@ -216,10 +270,15 @@ export class AreaView {
     this.hideBtn.title = title;
     this.hideBtn.setAttribute("aria-label", `Hidden galleries: ${label}`);
     this.hideBtn.classList.toggle("on", this.filter.hideMode === "remove");
-    this.panelBtn.classList.toggle("on", !this.panel?.hidden);
-    const ticked = this.filter.marked.size + this.filter.hidden.size;
-    this.tagCount.textContent = ticked ? String(ticked) : "";
-    this.tagCount.hidden = !ticked;
+    this.panelBtn.classList.toggle("on", !this.panels?.tags.hidden);
+    this.authorBtn.classList.toggle("on", !this.panels?.authors.hidden);
+    // Each button counts the ticked keys of its panel.
+    const keys = [...this.filter.marked, ...this.filter.hidden];
+    const authors = keys.filter(isAuthorKey).length;
+    for (const [el, n] of [[this.tagCount, keys.length - authors], [this.authorCount, authors]]) {
+      el.textContent = n ? String(n) : "";
+      el.hidden = !n;
+    }
     const remaining = this.store.pageMax - this.store.pageLoaded;
     if (this.area.paginate) {
       this.loadBtn.disabled = this.busy || remaining <= 0;
@@ -230,21 +289,23 @@ export class AreaView {
     }
   }
 
-  togglePanel(force) {
-    if (!this.panel) return;
-    this.panel.hidden = force != null ? !force : !this.panel.hidden;
-    settings.set("panelOpen", !this.panel.hidden);
-    if (!this.panel.hidden) this.renderPanel();
+  togglePanel(force, kind = "tags") {
+    const panel = this.panels?.[kind];
+    if (!panel) return;
+    panel.hidden = force != null ? !force : !panel.hidden;
+    settings.set(PANELS[kind].setting, !panel.hidden);
+    if (!panel.hidden) this.renderPanel(kind);
     this.syncToolbar();
   }
 
-  // ---------- panel ----------
+  // ---------- panels ----------
+  // Two panels, Tags and Authors, drawn by one renderer from PANELS; both can
+  // be open (Tags above Authors).
   schedulePanel() {
-    if (!this.panel || this.panel.hidden) return;
     clearTimeout(this.panelTimer);
     this.panelTimer = setTimeout(() => {
-      // A background update that changed neither the items nor the filter: keep the panel as it is.
-      if (this.panelKey !== this.panelStateKey()) this.renderPanel();
+      // A background update that changed neither the items nor the filter: keep the panels as they are.
+      for (const kind of Object.keys(PANELS)) if (this.panelKey[kind] !== this.panelStateKey()) this.renderPanel(kind);
     }, 150);
   }
 
@@ -252,17 +313,22 @@ export class AreaView {
     return `${this.store.rev}:${this.filter.rev}`;
   }
 
-  renderPanel() {
-    const panel = this.panel;
+  /** Render one panel, or every open one. */
+  renderPanel(kind) {
+    if (!kind) return Object.keys(PANELS).forEach((k) => this.renderPanel(k));
+    const panel = this.panels?.[kind];
     if (!panel || panel.hidden) return;
-    this.panelKey = this.panelStateKey();
-    const focused = this.shadow.activeElement?.classList.contains("search");
+    const P = PANELS[kind];
+    const st = this.pstate[kind];
+    this.panelKey[kind] = this.panelStateKey();
+    const active = this.shadow.activeElement;
+    const focused = active?.classList.contains("search") && panel.contains(active);
     clear(panel);
     const counts = this.store.tagCounts();
     const f = this.filter;
 
-    // Languages
-    if (this.site.capabilities?.language) {
+    // Languages (Tags panel)
+    if (P.languages && this.site.capabilities?.language) {
       const langs = [...this.store.languageCounts()].sort((a, b) => b[1] - a[1]);
       if (langs.length) {
         panel.append(
@@ -288,123 +354,97 @@ export class AreaView {
       }
     }
 
-    // Highlight tags
-    const hlKeys = f.highlightTags.map((w) => w.name);
-    panel.append(
-      h(
+    // The two lists from Settings: highlight (ticked = marked) and hide (ticked = hidden).
+    const listGroup = (title, entries, hide) => {
+      const keys = entries.map((w) => P.keyOf(w.name));
+      const set = hide ? f.hidden : f.marked;
+      const setAll = (on) => (hide ? f.setHidden(keys, on) : f.setTags(keys, on));
+      return h(
         "div",
         null,
         h(
           "div",
           { class: "group-head" },
-          "Highlight tags",
+          title,
+          keys.length ? null : h("span", { class: "muted", text: "(none: add them in settings)" }),
           h("span", { class: "grow" }),
-          h("button", { class: "link", text: "All", onclick: () => f.setTags(hlKeys, true) }),
-          h("button", { class: "link", text: "None", onclick: () => f.setTags(hlKeys, false) }),
+          keys.length ? h("button", { class: "link", text: "All", onclick: () => setAll(true) }) : null,
+          keys.length ? h("button", { class: "link", text: "None", onclick: () => setAll(false) }) : null,
         ),
         h(
           "div",
           { class: "tags" },
-          f.highlightTags.map((w) =>
+          entries.map((w) =>
             this.tagChip({
               // Name only when the badge reads differently ("ntr" → netorare).
               label: shownAs(w) === w.name ? "" : w.name,
-              badge: highlightBadge(w),
-              count: plainCount(counts, w.name),
-              on: f.marked.has(w.name),
+              badge: highlightBadge(w, { hide }),
+              count: P.count(counts, w.name),
+              on: set.has(P.keyOf(w.name)),
               hl: true,
-              onchange: (on) => f.toggleTag(w.name, on),
+              onchange: (on) => (hide ? f.toggleHidden(P.keyOf(w.name), on) : f.toggleTag(P.keyOf(w.name), on)),
             }),
           ),
         ),
-      ),
-    );
+      );
+    };
+    const [hlList, hideList] = P.lists(f);
+    panel.append(listGroup(P.hlTitle, hlList, false), listGroup(P.hideTitle, hideList, true));
 
-    // Hide tags: galleries with a ticked one are blurred or removed.
-    const hideKeys = f.hiddenTags.map((w) => w.name);
-    panel.append(
-      h(
-        "div",
-        null,
-        h(
-          "div",
-          { class: "group-head" },
-          "Hide tags",
-          hideKeys.length ? null : h("span", { class: "muted", text: "(none: add them in settings)" }),
-          h("span", { class: "grow" }),
-          hideKeys.length ? h("button", { class: "link", text: "All", onclick: () => f.setHidden(hideKeys, true) }) : null,
-          hideKeys.length ? h("button", { class: "link", text: "None", onclick: () => f.setHidden(hideKeys, false) }) : null,
-        ),
-        h(
-          "div",
-          { class: "tags" },
-          f.hiddenTags.map((w) =>
-            this.tagChip({
-              label: shownAs(w) === w.name ? "" : w.name,
-              badge: highlightBadge(w, { hide: true }),
-              count: plainCount(counts, w.name),
-              on: f.hidden.has(w.name),
-              hl: true,
-              onchange: (on) => f.toggleHidden(w.name, on),
-            }),
-          ),
-        ),
-      ),
-    );
-
-    // Tags: only the picked ones are shown (click flips highlight / hide, ×
-    // removes); typing suggests tags from the loaded galleries.
-    const hlSet = new Set(hlKeys);
-    const hideSet = new Set(hideKeys);
-    const listed = (c) => PLAIN_NS.has(c.tag.ns) && (hlSet.has(c.tag.name) || hideSet.has(c.tag.name));
+    // Picked: ticked keys of this panel that aren't list entries (click flips
+    // highlight / hide, × removes); typing suggests from the loaded galleries.
+    const hlSet = new Set(hlList.map((w) => P.keyOf(w.name)));
+    const hideSet = new Set(hideList.map((w) => P.keyOf(w.name)));
+    const mine = (key) => isAuthorKey(key) === P.authors;
+    const listedTag = (c) => P.listedTag(c.tag, new Set(hlList.map((w) => w.name)), new Set(hideList.map((w) => w.name)));
     const picked = [
-      ...[...f.marked].filter((k) => !hlSet.has(k)).map((key) => ({ key, hide: false })),
-      ...[...f.hidden].filter((k) => !hideSet.has(k)).map((key) => ({ key, hide: true })),
+      ...[...f.marked].filter((k) => mine(k) && !hlSet.has(k)).map((key) => ({ key, hide: false })),
+      ...[...f.hidden].filter((k) => mine(k) && !hideSet.has(k)).map((key) => ({ key, hide: true })),
     ].sort((a, b) => a.key.localeCompare(b.key));
-    const q = this.tagQuery.trim().toLowerCase();
+    const q = st.query.trim().toLowerCase();
     let sugs = [];
     if (q) {
       sugs = [...counts.values()]
-        .filter((c) => !f.marked.has(c.key) && !f.hidden.has(c.key) && !listed(c))
+        .filter((c) => mine(c.key) && !f.marked.has(c.key) && !f.hidden.has(c.key) && !listedTag(c))
         .map((c) => ({ c, at: c.tag.name.startsWith(q) || c.key.startsWith(q) ? 0 : c.key.includes(q) ? 1 : -1 }))
         .filter((x) => x.at >= 0)
         .sort((a, b) => a.at - b.at || b.c.count - a.c.count || a.c.key.localeCompare(b.c.key))
         .slice(0, MAX_SUGGESTIONS)
         .map((x) => x.c);
     }
-    this.sugIndex = Math.min(this.sugIndex || 0, Math.max(0, sugs.length - 1));
+    st.sug = Math.min(st.sug || 0, Math.max(0, sugs.length - 1));
     const add = (key, hide = false) => {
-      this.tagQuery = "";
-      this.sugIndex = 0;
-      this.keepSearchFocus = true;
+      st.query = "";
+      st.sug = 0;
+      st.keepFocus = true;
       hide ? f.toggleHidden(key, true) : f.toggleTag(key, true);
-      this.renderPanel();
+      this.renderPanel(kind);
     };
     const search = h("input", {
       class: "search",
       type: "search",
-      placeholder: "Find a tag…",
-      title: "Enter: highlight the tag. Shift+Enter: hide galleries with it",
+      placeholder: P.find,
+      title: `Enter: highlight the ${P.noun}. Shift+Enter: hide galleries with it`,
       autocomplete: "off",
-      value: this.tagQuery,
+      value: st.query,
       oninput: (e) => {
-        this.tagQuery = e.target.value;
-        this.sugIndex = 0;
-        this.renderPanel();
+        st.query = e.target.value;
+        st.sug = 0;
+        this.renderPanel(kind);
       },
       onkeydown: (e) => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           if (!sugs.length) return;
-          this.sugIndex = (this.sugIndex + (e.key === "ArrowDown" ? 1 : -1) + sugs.length) % sugs.length;
-          this.renderPanel();
+          st.sug = (st.sug + (e.key === "ArrowDown" ? 1 : -1) + sugs.length) % sugs.length;
+          this.renderPanel(kind);
         } else if (e.key === "Enter") {
           e.preventDefault();
-          if (sugs[this.sugIndex]) add(sugs[this.sugIndex].key, e.shiftKey);
+          if (sugs[st.sug]) add(sugs[st.sug].key, e.shiftKey);
         } else if (e.key === "Escape") {
           e.stopPropagation();
-          this.tagQuery = "";
-          this.renderPanel();
+          st.query = "";
+          this.renderPanel(kind);
         }
       },
     });
@@ -419,7 +459,7 @@ export class AreaView {
         h(
           "div",
           { class: "group-head" },
-          "Tags",
+          P.pickedTitle,
           h("span", { class: "muted", text: picked.length ? "" : "(none picked)" }),
           h("span", { class: "grow" }),
           picked.length
@@ -480,7 +520,7 @@ export class AreaView {
                         h(
                           "div",
                           {
-                            class: ["sug", i === this.sugIndex && "sel"],
+                            class: ["sug", i === st.sug && "sel"],
                             role: "option",
                             onmousedown: (e) => {
                               e.preventDefault(); // keep focus in the input
@@ -488,9 +528,9 @@ export class AreaView {
                             },
                             // mousemove, not mouseenter: a list opening under a resting pointer must not move the selection.
                             onmousemove: () => {
-                              if (this.sugIndex === i) return;
-                              this.sugIndex = i;
-                              this.shadow.querySelectorAll(".sug").forEach((el, j) => el.classList.toggle("sel", j === i));
+                              if (st.sug === i) return;
+                              st.sug = i;
+                              panel.querySelectorAll(".sug").forEach((el, j) => el.classList.toggle("sel", j === i));
                             },
                           },
                           c.tag.ns !== "tag" ? h("span", { class: "ns", text: `${c.tag.ns}:` }) : null,
@@ -499,7 +539,7 @@ export class AreaView {
                           h("button", {
                             class: "sug-hide",
                             text: "⊘",
-                            title: "Hide galleries with this tag (Shift+Enter)",
+                            title: "Hide galleries with this (Shift+Enter)",
                             "aria-label": `Hide ${c.key}`,
                             onmousedown: (e) => {
                               e.preventDefault();
@@ -509,15 +549,15 @@ export class AreaView {
                           }),
                         ),
                       )
-                    : h("div", { class: "sug none", text: counts.size ? "No tag matches" : "Tags appear as galleries load" }),
+                    : h("div", { class: "sug none", text: counts.size ? `No ${P.noun} matches` : `${P.pickedTitle} appear as galleries load` }),
                 )
               : null,
           ),
         ),
       ),
     );
-    if (focused || this.keepSearchFocus) {
-      this.keepSearchFocus = false;
+    if (focused || st.keepFocus) {
+      st.keepFocus = false;
       search.focus();
       search.setSelectionRange(search.value.length, search.value.length);
     }
@@ -724,9 +764,10 @@ export class AreaView {
 
 const NO_HOVER = () => matchMedia("(hover: none)").matches;
 
-function plainCount(counts, name) {
+/** Galleries loaded with a tag of this name in these namespaces. */
+function nsCount(counts, nsSet, name) {
   let n = 0;
-  for (const c of counts.values()) if (PLAIN_NS.has(c.tag.ns) && c.tag.name === name) n += c.count;
+  for (const c of counts.values()) if (nsSet.has(c.tag.ns) && c.tag.name === name) n += c.count;
   return n;
 }
 

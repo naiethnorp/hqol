@@ -88,3 +88,28 @@ test("a tag is highlighted or hidden, never both", () => {
   assert.deepEqual([[...f.marked], [...f.hidden]], [["a", "b"], []]);
   assert.deepEqual(f.toJSON().hidden, []);
 });
+
+test("authors: one list entry matches artist, group and circle; picked authors by their tag", async () => {
+  const { authorKey, isAuthorKey } = await import("../src/core/model.js");
+  const foo = { name: "foo", code: "", color: "", enabled: true };
+  const bar = { name: "bar", code: "B", color: "", enabled: true };
+  const f = new FilterState({ highlightAuthors: [foo], hiddenAuthors: [bar], marked: [authorKey("foo")], hidden: [authorKey("bar")] });
+  const byArtist = { id: "1", tags: [tag("artist", "foo"), tag("female", "glasses")] };
+  const byGroup = { id: "2", tags: [tag("group", "foo")] };
+  const byCircle = { id: "3", tags: [tag("circle", "foo")] };
+  const plainFoo = { id: "4", tags: [tag("tag", "foo")] };
+  for (const it of [byArtist, byGroup, byCircle]) {
+    const c = f.classify(it);
+    assert.equal(c.highlighted, true, it.id);
+    assert.deepEqual(c.highlights, [foo]);
+    assert.deepEqual(c.markedHighlights, [foo]);
+    assert.deepEqual(c.picked, [], "shown as its list chip, not again by name");
+  }
+  assert.equal(f.classify(plainFoo).highlighted, false, "a plain tag of that name isn't an author");
+  const both = { id: "5", tags: [tag("artist", "bar"), tag("group", "bar")] };
+  assert.deepEqual(f.classify(both).blocked, [bar], "one chip for artist + group of the same name");
+  f.toggleTag("artist:baz", true);
+  assert.equal(f.classify({ id: "6", tags: [tag("artist", "baz")] }).highlighted, true);
+  assert.equal(f.classify({ id: "7", tags: [tag("group", "baz")] }).highlighted, false, "a picked artist is that tag only");
+  assert.deepEqual(["author:foo", "artist:x", "group:x", "circle:x", "tag", "female:x"].map(isAuthorKey), [true, true, true, true, false, false]);
+});

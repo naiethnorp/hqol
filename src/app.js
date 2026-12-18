@@ -10,6 +10,7 @@ import { settings } from "./core/settings.js";
 import { Emitter } from "./core/events.js";
 import { FilterState } from "./core/store.js";
 import { activeList, cleanList, siteHidden } from "./core/highlight.js";
+import { authorKey } from "./core/model.js";
 import { readView, writeView, linkWithView, openedByHistory } from "./core/viewstate.js";
 import { domReady, h } from "./core/dom.js";
 import { gmMenu, gmClipboard, pageWindow } from "./core/env.js";
@@ -98,9 +99,10 @@ export function start(site, { version, build }) {
     const f = app.filter.toJSON();
     writeView(state);
     settings.setSite(site.id, "marked", f.marked);
-    settings.setSite(site.id, "seenHighlights", app.filter.highlightTags.map((w) => w.name));
+    const seenKeys = (tags, authors) => [...tags.map((w) => w.name), ...authors.map((w) => authorKey(w.name))];
+    settings.setSite(site.id, "seenHighlights", seenKeys(app.filter.highlightTags, app.filter.highlightAuthors));
     settings.setSite(site.id, "hidden", f.hidden);
-    settings.setSite(site.id, "seenHidden", app.filter.hiddenTags.map((w) => w.name));
+    settings.setSite(site.id, "seenHidden", seenKeys(app.filter.hiddenTags, app.filter.hiddenAuthors));
     settings.setSite(site.id, "languages", f.languages);
   };
   app.fallback = (msg) => {
@@ -201,29 +203,32 @@ function remount(app, { keepPages = true } = {}) {
   log.debug("route", route.type, route);
   const restore = readView({ back: keepPages });
   const siteCfg = settings.site(site.id);
-  const allHighlight = cleanList(siteCfg.highlightTags || site.highlightTags);
-  const highlightTags = activeList(allHighlight);
-  // Highlight tags that are turned off aren't ticked, even from a saved view;
-  // ones added since the ticks were saved start ticked.
-  const off = new Set(allHighlight.filter((w) => !w.enabled).map((w) => w.name));
-  const seen = new Set(siteCfg.seenHighlights || []);
-  const fresh = highlightTags.map((w) => w.name).filter((n) => !seen.has(n));
-  const marked = restore?.t || siteCfg.marked || [];
-  // Hide tags the same way: off ones not hidden, new ones hidden.
-  const allHidden = cleanList(siteCfg.hiddenTags || siteHidden(site));
-  const hiddenTags = activeList(allHidden);
-  const offHidden = new Set(allHidden.filter((w) => !w.enabled).map((w) => w.name));
-  const seenHidden = new Set(siteCfg.seenHidden || []);
-  const freshHidden = hiddenTags.map((w) => w.name).filter((n) => !seenHidden.has(n));
-  const hidden = restore?.x || siteCfg.hidden || [];
+  // The lists: highlight / hide tags (keyed by name) and authors (authorKey).
+  const lists = {
+    highlightTags: cleanList(siteCfg.highlightTags || site.highlightTags),
+    highlightAuthors: cleanList(siteCfg.highlightAuthors || []),
+    hiddenTags: cleanList(siteCfg.hiddenTags || siteHidden(site)),
+    hiddenAuthors: cleanList(siteCfg.hiddenAuthors || []),
+  };
+  // Ticks: entries turned off aren't ticked, even from a saved view; ones
+  // added since the ticks were saved start ticked.
+  const ticks = (saved, seenList, tagList, authorList) => {
+    const entries = [...tagList.map((w) => [w.name, w]), ...authorList.map((w) => [authorKey(w.name), w])];
+    const off = new Set(entries.filter(([, w]) => !w.enabled).map(([k]) => k));
+    const seen = new Set(seenList || []);
+    const fresh = entries.filter(([k, w]) => w.enabled && !seen.has(k)).map(([k]) => k);
+    return [...new Set([...saved, ...fresh])].filter((k) => !off.has(k));
+  };
   app.filter = new FilterState({
     mode: restore?.m || settings.get("mode"),
     hideMode: restore?.b || settings.get("hideMode"),
-    marked: [...new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
-    hidden: [...new Set([...hidden, ...freshHidden])].filter((k) => !offHidden.has(k)),
+    marked: ticks(restore?.t || siteCfg.marked || [], siteCfg.seenHighlights, lists.highlightTags, lists.highlightAuthors),
+    hidden: ticks(restore?.x || siteCfg.hidden || [], siteCfg.seenHidden, lists.hiddenTags, lists.hiddenAuthors),
     languages: restore?.l || siteCfg.languages || [],
-    highlightTags,
-    hiddenTags,
+    highlightTags: activeList(lists.highlightTags),
+    hiddenTags: activeList(lists.hiddenTags),
+    highlightAuthors: activeList(lists.highlightAuthors),
+    hiddenAuthors: activeList(lists.hiddenAuthors),
   });
   const page = { route, controllers: [], primary: null };
   app.page = page;

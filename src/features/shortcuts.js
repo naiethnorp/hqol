@@ -20,6 +20,7 @@ export function initShortcuts(app) {
       settings.set("mode", action);
     } else if (action === "hideMode") app.toggleHideMode();
     else if (action === "panel") main.view.togglePanel();
+    else if (action === "authors") main.view.togglePanel(undefined, "authors");
     else if (action === "load") main.loadMore(1);
     else if ((action === "next" || action === "prev") && main.area.paginate && app.site.pageHref) {
       const s = main.store;

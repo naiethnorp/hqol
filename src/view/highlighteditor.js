@@ -1,20 +1,30 @@
 // Settings → Highlight tags: a list editor.
 //   [✓] tag name | shown as (text, emoji or image URL) | preview | color | ×
 // with Add, Export, Import and Reset to defaults. Every change saves at once.
-// The same editor serves Settings → Hide tags (hide: true).
+// The same editor serves Hide tags, Highlight authors and Hide authors (`kind`).
 
 import { h, clear } from "../core/dom.js";
 import { settings } from "../core/settings.js";
 import { cleanList, cleanEntry, activeList, exportList, importList, siteHidden } from "../core/highlight.js";
+import { authorKey } from "../core/model.js";
 import { highlightBadge } from "./badge.js";
 import { toast } from "./toast.js";
 
-export function highlightEditor({ site, ctx, hide = false }) {
-  // Shown when color is "": the theme's red (--warn), or black for hide tags.
+// key: the per-site setting and the filter's list; keyOf: an entry's tick key.
+const KINDS = {
+  highlightTags: { hide: false, noun: "tag", word: "highlight", defaults: (site) => site.highlightTags, keyOf: (n) => n, setList: "setHighlightTags" },
+  hiddenTags: { hide: true, noun: "tag", word: "hide", defaults: (site) => siteHidden(site), keyOf: (n) => n, setList: "setHiddenTags" },
+  highlightAuthors: { hide: false, noun: "author", word: "highlight", defaults: () => [], keyOf: authorKey, setList: "setHighlightAuthors" },
+  hiddenAuthors: { hide: true, noun: "author", word: "hide", defaults: () => [], keyOf: authorKey, setList: "setHiddenAuthors" },
+};
+
+export function highlightEditor({ site, ctx, kind = "highlightTags" }) {
+  const K = KINDS[kind];
+  const { hide, noun, word, keyOf } = K;
+  // Shown when color is "": the theme's red (--warn), or black for hide lists.
   const DEFAULT_COLOR = hide ? "#000000" : "#e5484d";
-  const key = hide ? "hiddenTags" : "highlightTags";
-  const defaults = () => (hide ? siteHidden(site) : site.highlightTags);
-  const word = hide ? "hide" : "highlight";
+  const key = kind;
+  const defaults = () => K.defaults(site);
   const stored = () => settings.site(site.id)[key];
   // Editor rows: may hold half-typed entries (empty name, duplicate) that the
   // saved list leaves out.
@@ -22,14 +32,14 @@ export function highlightEditor({ site, ctx, hide = false }) {
 
   // Update the open page: a tag that became active starts ticked (like the
   // defaults); one turned off, renamed or removed is unticked, so it doesn't
-  // stay behind as an ordinary picked tag. Hide tags the same, as hidden tags.
+  // stay behind as an ordinary picked tag. Hide lists the same, as hidden.
   const apply = (list) => {
     const f = ctx.filter;
     if (!f) return;
-    const before = new Set((hide ? f.hiddenTags : f.highlightTags).map((e) => e.name));
+    const before = new Set(f[key].map((e) => keyOf(e.name)));
     const active = activeList(list);
-    const now = new Set(active.map((e) => e.name));
-    hide ? f.setHiddenTags(active) : f.setHighlightTags(active);
+    const now = new Set(active.map((e) => keyOf(e.name)));
+    f[K.setList](active);
     const set = (names, on) => (hide ? f.setHidden(names, on) : f.setTags(names, on));
     const added = [...now].filter((n) => !before.has(n));
     const gone = [...before].filter((n) => !now.has(n));
@@ -56,7 +66,7 @@ export function highlightEditor({ site, ctx, hide = false }) {
         "div",
         { class: "hl-row head" },
         h("span", { title: "In use", text: "On" }),
-        h("span", { text: "Tag name" }),
+        h("span", { text: noun === "author" ? "Author name" : "Tag name" }),
         h("span", { text: "Shown as" }),
         h("span"),
         h("span", { text: "Color" }),
@@ -64,7 +74,7 @@ export function highlightEditor({ site, ctx, hide = false }) {
       ),
       ...rows.map((r, i) => row(r, i, names)),
     );
-    if (!rows.length) body.append(h("div", { class: "hint", text: `No ${word} tags. Add one below.` }));
+    if (!rows.length) body.append(h("div", { class: "hint", text: `No ${word} ${noun}s. Add one below.` }));
   };
 
   const row = (r, i, names) => {
@@ -105,7 +115,7 @@ export function highlightEditor({ site, ctx, hide = false }) {
       h("input", {
         type: "text",
         value: r.name,
-        placeholder: "tag name",
+        placeholder: `${noun} name`,
         class: [(!name || dup) && "bad"],
         title: dup ? "Listed twice: only the first one is used" : !name ? "Needs a tag name" : "",
         oninput: (e) => {
@@ -174,7 +184,7 @@ export function highlightEditor({ site, ctx, hide = false }) {
         rows = importList(await f.text()).map((x) => ({ ...x }));
         save();
         render();
-        toast(`Imported ${rows.length} ${word} tags`);
+        toast(`Imported ${rows.length} ${word} ${noun}s`);
       } catch (err) {
         toast(`Import failed: ${err.message}`, { bad: true });
       }
@@ -202,8 +212,8 @@ export function highlightEditor({ site, ctx, hide = false }) {
         class: "btn",
         text: "Export",
         onclick: () => {
-          const blob = new Blob([exportList(site.id, rows, `${word}-tags`)], { type: "application/json" });
-          const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-${word}-${site.id}.json` });
+          const blob = new Blob([exportList(site.id, rows, `${word}-${noun}s`)], { type: "application/json" });
+          const a = h("a", { href: URL.createObjectURL(blob), download: `hqol-${word}-${noun}s-${site.id}.json` });
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         },
@@ -212,7 +222,7 @@ export function highlightEditor({ site, ctx, hide = false }) {
       importFile,
       h("button", {
         class: "btn ghost",
-        text: "Reset to defaults",
+        text: defaults().length ? "Reset to defaults" : "Clear all",
         onclick: () => {
           settings.setSite(site.id, key, null);
           rows = cleanList(defaults()).map((e) => ({ ...e }));

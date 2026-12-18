@@ -13,6 +13,20 @@
 /** Namespaces that count as "plain" tags for highlight and hide tag matching. */
 export const PLAIN_NS = new Set(["", "tag", "tags", "female", "male", "mixed", "other", "misc"]);
 
+/** Namespaces that name who made a gallery: author lists match any of them by name. */
+export const AUTHOR_NS = new Set(["artist", "group", "circle"]);
+
+/** Filter key of an author-list entry ("author:<name>"): ticks artist, group and circle tags of that name. */
+export function authorKey(name) {
+  return `author:${name}`;
+}
+
+/** Is this filter key the Authors panel's (an author-list entry or an artist / group / circle tag)? */
+export function isAuthorKey(key) {
+  const ns = key.slice(0, Math.max(0, key.indexOf(":")));
+  return ns === "author" || AUTHOR_NS.has(ns);
+}
+
 export function tagKey(t) {
   return !t.ns || t.ns === "tag" ? t.name : `${t.ns}:${t.name}`;
 }
@@ -34,6 +48,13 @@ export function highlightsOf(item, highlightTags) {
   if (!item.tags) return [];
   const names = new Set(item.tags.filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
   return highlightTags.filter((w) => names.has(normName(w.name)));
+}
+
+/** Entries of an author list whose name appears among the item's artist / group / circle tags. */
+export function authorsOf(item, list) {
+  if (!item.tags) return [];
+  const names = new Set(item.tags.filter((t) => AUTHOR_NS.has(t.ns)).map((t) => t.name));
+  return list.filter((w) => names.has(normName(w.name)));
 }
 
 

@@ -11,6 +11,7 @@ export const SHORTCUTS = [
   ["only", "Mode: only galleries with highlighted tags"],
   ["hideMode", "Hidden galleries: blur / remove"],
   ["panel", "Open or close the tag panel"],
+  ["authors", "Open or close the author panel"],
   ["load", "Load the next page"],
   ["prev", "Previous page"],
   ["next", "Next page"],
@@ -164,7 +165,21 @@ export function openSettings({ site, ctx, onClose }) {
       class: "hint",
       text: "Galleries with one of these tags are blurred out (hover to see them) or removed, with a black chip on the card. Ticked by default; tick or untick them in the tag panel. Same fields as highlight tags.",
     }),
-    highlightEditor({ site, ctx, hide: true }),
+    highlightEditor({ site, ctx, kind: "hiddenTags" }),
+
+    h("h3", { text: `Highlight authors (${site.name})` }),
+    h("div", {
+      class: "hint",
+      text: "Artists, groups and circles, by name: one entry matches all three. Highlighted like highlight tags, with a chip on the card. Empty by default.",
+    }),
+    highlightEditor({ site, ctx, kind: "highlightAuthors" }),
+
+    h("h3", { text: `Hide authors (${site.name})` }),
+    h("div", {
+      class: "hint",
+      text: "Galleries by these artists, groups or circles are blurred out or removed, like hide tags. Empty by default.",
+    }),
+    highlightEditor({ site, ctx, kind: "hiddenAuthors" }),
 
     h("h3", { text: "Network & cache" }),
     field("Forget galleries not seen for (days)", number("galleryDays", 1, 365)),

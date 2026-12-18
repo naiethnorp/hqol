@@ -192,7 +192,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
   .toolbar .stats.short, .toolbar .more { display: inline-block; }
 }
 /* Narrow (phones): icons instead of labels, no brand. */
-@container area (max-width: 800px) {
+@container area (max-width: 900px) {
   .toolbar { gap: 5px; padding: 6px; }
   .toolbar > .brand { display: none; }
   .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }

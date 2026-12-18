@@ -22,12 +22,14 @@ export const DEFAULTS = {
   hoverDelay: 350,
   infiniteScroll: false,
   panelOpen: false,
+  authorPanelOpen: false,
   shortcuts: true,
   keys: {
     all: "h",
     only: "o",
     hideMode: "x", // blur / remove hidden galleries
     panel: "t",
+    authors: "a",
     load: "l",
     prev: "ArrowLeft",
     next: "ArrowRight",
@@ -54,10 +56,12 @@ export const DEFAULTS = {
 export const SITE_DEFAULTS = {
   highlightTags: null, // null = use the adapter's defaults; else [{name, code}]
   hiddenTags: null, // null = the adapter's hiddenTags, else defaultHidden(); same entries as highlightTags
-  marked: null, // null = highlight tags
-  hidden: null, // hidden tag keys; null = the hide tags
-  seenHidden: null, // hide tag names when `hidden` was saved: newer ones start ticked; else [tagKey]
-  seenHighlights: null, // highlight tag names when `marked` was saved: newer ones start ticked
+  highlightAuthors: null, // authors (artist / group / circle names) to highlight; no defaults
+  hiddenAuthors: null, // authors to hide; no defaults
+  marked: null, // ticked keys (tag names, tagKeys, authorKeys); null = the highlight lists
+  hidden: null, // hidden keys, the same way; null = the hide lists
+  seenHidden: null, // hide list keys when `hidden` was saved: newer ones start hidden
+  seenHighlights: null, // highlight list keys when `marked` was saved: newer ones start ticked
   languages: [], // [] = all
 };
 
