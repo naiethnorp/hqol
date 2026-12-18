@@ -7,7 +7,7 @@ Your QoL H Tools.
 A userscript (Tampermonkey) that replaces the gallery lists and the reader of supported sites with one gallery view and one reader that look and work the same everywhere. It shows each gallery's tags, page count, language and favorite status, lets you highlight galleries by tag, show only those, or blur or remove galleries by tag, and remembers where you stopped reading.
 
 ## Gallery view
-- Cards with page count, language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hidden tag (`yaoi` and `futanari` by default) are blurred out, clear on hover, or removed; reading progress as `12/42` (`✓` when finished)
+- Cards with page count, language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hidden tag (`yaoi` by default) are blurred out, clear on hover, or removed; reading progress as `12/42` (`✓` when finished)
 - Hover tooltip with every tag, grouped by namespace, plus a larger preview; on phones and other touch screens, an ⓘ button on each card opens the same as a bottom sheet
 - Tag panel: highlight tags, hide tags, picked tags added through a search with suggestions from the loaded galleries (Enter highlights, Shift+Enter or ⊘ hides; click a picked tag to switch between highlight and hide, × to remove), language filter
 - Two modes: **All** (highlighted tags marked) and **Only** (just galleries with a highlighted tag); galleries with a hidden tag are blurred or removed (**Blur** / **Remove** button) in both

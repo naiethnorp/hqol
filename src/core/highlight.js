@@ -41,24 +41,22 @@ export const NTR_ICON =
     ].join(""),
   );
 
-/** Default highlight tags, all on. An empty code shows the tag name itself. */
+/**
+ * Default highlight tags, all on: a short example of each kind of chip (an
+ * icon, a tag name); users make their own list in Settings. An empty code
+ * shows the tag name itself.
+ */
 export function defaultHighlights(extra = []) {
   return [
     { name: "netorare", code: NTR_ICON, color: "#e5484d" }, // white icon: needs a colored chip
     ...extra,
-    { name: "rape", code: "" },
-    { name: "blackmail", code: "" },
-    { name: "cheating", code: "" },
-    { name: "orgasm denial", code: "" },
+    { name: "vanilla", code: "" },
   ];
 }
 
 /** Default hide tags, for sites that don't set their own. */
 export function defaultHidden() {
-  return [
-    { name: "yaoi", code: "" },
-    { name: "futanari", code: "" },
-  ];
+  return [{ name: "yaoi", code: "" }];
 }
 
 /** A site's default hide tags: its own, or the common ones. */
