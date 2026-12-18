@@ -304,9 +304,18 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .card:hover { transform: translateY(-2px); }
 .card.hl { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
-/* hide tags: like a blacklisted gallery on nhentai */
-.card.blocked { opacity: 0.1; filter: blur(5px); will-change: filter; }
-.card.blocked:hover { opacity: 0.2; filter: blur(0); }
+/* hide tags: like a blacklisted gallery on nhentai (faded and blurred, clearer
+   on hover), but on the parts of the card, so the hide-tag chip stays sharp */
+.card.blocked { background: color-mix(in srgb, var(--bg-2) 10%, transparent); }
+.card.blocked .thumb { background: none; }
+.card.blocked .thumb > img,
+.card.blocked .title,
+.card.blocked .ov:not(.tl),
+.card.blocked .ov.tl > :not(.hide) { opacity: 0.1; filter: blur(5px); will-change: filter; }
+.card.blocked:hover .thumb > img,
+.card.blocked:hover .title,
+.card.blocked:hover .ov:not(.tl),
+.card.blocked:hover .ov.tl > :not(.hide) { opacity: 0.2; filter: blur(0); }
 .card.hidden { display: none; }
 .card.dim { opacity: 0.35; }
 
