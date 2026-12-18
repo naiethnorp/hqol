@@ -22,19 +22,19 @@ export function highlightEditor({ site, ctx, hide = false }) {
 
   // Update the open page: a tag that became active starts ticked (like the
   // defaults); one turned off, renamed or removed is unticked, so it doesn't
-  // stay behind as an ordinary picked tag. Hide tags only change the filter's list.
+  // stay behind as an ordinary picked tag. Hide tags the same, as hidden tags.
   const apply = (list) => {
     const f = ctx.filter;
     if (!f) return;
-    if (hide) return f.setHiddenTags(activeList(list));
-    const before = new Set(f.warningTags.map((e) => e.name));
+    const before = new Set((hide ? f.hiddenTags : f.warningTags).map((e) => e.name));
     const active = activeList(list);
     const now = new Set(active.map((e) => e.name));
-    f.setWarningTags(active);
+    hide ? f.setHiddenTags(active) : f.setWarningTags(active);
+    const set = (names, on) => (hide ? f.setHidden(names, on) : f.setTags(names, on));
     const added = [...now].filter((n) => !before.has(n));
     const gone = [...before].filter((n) => !now.has(n));
-    if (gone.length) f.setTags(gone, false);
-    if (added.length) f.setTags(added, true);
+    if (gone.length) set(gone, false);
+    if (added.length) set(added, true);
   };
 
   const save = () => {

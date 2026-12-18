@@ -156,7 +156,9 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .toolbar .sort select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 6px; cursor: pointer; }
 .toolbar .sort select option { background: var(--bg-2); color: var(--fg); }
 .toolbar .wide { display: contents; }
-.toolbar .stats.short, .toolbar .more { display: none; }
+.toolbar .stats.short, .toolbar .more, .menu .sort-row { display: none; }
+.toolbar .hidemode { gap: 4px; }
+.toolbar .hidemode .ic { display: inline; }
 .toolbar .stats.short { cursor: default; }
 .toolbar .stats.full { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -193,16 +195,17 @@ label.check input { accent-color: var(--accent); margin: 0; }
   .toolbar > .brand { display: none; }
   .toolbar .seg button { justify-content: center; min-width: 30px; padding: 4px 6px; }
   .toolbar .count { margin-left: 4px; padding: 0 4px; }
-  .toolbar .seg .lbl, .toolbar .load .lbl { display: none; }
+  .toolbar .seg .lbl, .toolbar .load .lbl, .toolbar .hidemode .lbl { display: none; }
   .toolbar .seg .ic, .toolbar .load .ic { display: inline; }
   .toolbar .sort .ic { display: inline; padding: 4px 8px; }
   .toolbar .sort select { position: absolute; inset: 0; width: 100%; opacity: 0; }
   .toolbar .progress { width: 36px; }
   .toolbar .btn { padding: 4px 8px; }
 }
-/* Very narrow: the stats live only in the ⋯ menu. */
+/* Very narrow: the stats and the sort live only in the ⋯ menu. */
 @container area (max-width: 380px) {
-  .toolbar .stats.short { display: none; }
+  .toolbar .stats.short, .toolbar .sort { display: none; }
+  .menu .sort-row { display: flex; }
 }
 
 /* ---------- panel ---------- */
@@ -252,6 +255,23 @@ label.check input { accent-color: var(--accent); margin: 0; }
   cursor: pointer;
 }
 .tag.pill .x:hover { background: var(--bg-3); color: var(--fg); }
+/* picked tags: click flips highlight / hide; a hidden one is black and struck through */
+.tag.pill[role="button"] { cursor: pointer; }
+.tag.pill.hide { background: #000; border-color: #000; color: #fff; }
+.tag.pill.hide .name { text-decoration: line-through; }
+.tag.pill.hide .ns, .tag.pill.hide .count, .tag.pill.hide .x { color: #bbb; }
+.tag.pill.hide .x:hover { background: #333; color: #fff; }
+.sug .sug-hide {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+  align-self: center;
+}
+.sug .sug-hide:hover { background: #000; border-color: #000; color: #fff; }
 .finder { position: relative; }
 .sugs {
   position: absolute;
@@ -470,7 +490,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tip .tg.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
 .tag .chip.warn { margin-right: 2px; }
 .tip .tg.mark { outline: 1px solid var(--accent); }
-.tip .tg.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
+.tip .tg.hide, .tip .tg.mark.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
 
 /* ---------- dialog ---------- */
 .dialog-back {

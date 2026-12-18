@@ -5,12 +5,15 @@ import { gmGet, gmSet, gmListen } from "./env.js";
 import { Emitter } from "./events.js";
 
 const KEY = "settings";
-const SETTINGS_VERSION = 3; // 2: cardSize "auto" (was "m" by default); 3: readerPreload 20 (was 30 by default)
+// 2: cardSize "auto" (was "m" by default); 3: readerPreload 20 (was 30 by default);
+// 4: modes all | only (were highlight | only | hide) + hideMode; keys all / hideMode
+const SETTINGS_VERSION = 4;
 
 export const DEFAULTS = {
   version: SETTINGS_VERSION,
   enabled: true, // use the HQoL view (false = site's own view)
-  mode: "highlight", // highlight | only | hide
+  mode: "all", // all (highlight ticked tags) | only (only galleries with them)
+  hideMode: "blur", // galleries with a hidden tag: blur | remove
   cardSize: "auto", // auto (small on narrow screens, else medium) | s | m | l
   theme: "auto", // auto | dark | light
   showTitle: true,
@@ -20,9 +23,9 @@ export const DEFAULTS = {
   panelOpen: false,
   shortcuts: true,
   keys: {
-    highlight: "h",
+    all: "h",
     only: "o",
-    hide: "x",
+    hideMode: "x", // blur / remove hidden galleries
     panel: "t",
     load: "l",
     prev: "ArrowLeft",
@@ -50,7 +53,9 @@ export const DEFAULTS = {
 export const SITE_DEFAULTS = {
   warningTags: null, // null = use the adapter's defaults; else [{name, code}]
   hiddenTags: null, // null = the adapter's hiddenTags, else defaultHidden(); same entries as warningTags
-  marked: null, // null = warning tags; else [tagKey]
+  marked: null, // null = warning tags
+  hidden: null, // hidden tag keys; null = the hide tags
+  seenHidden: null, // hide tag names when `hidden` was saved: newer ones start ticked; else [tagKey]
   seenHighlights: null, // highlight tag names when `marked` was saved: newer ones start ticked
   languages: [], // [] = all
 };
@@ -70,14 +75,23 @@ function merge(base, over) {
  * "remove" key) are dropped, and leave storage at the next save.
  */
 export function fromStored(stored) {
+  const from = stored?.version || 1;
+  // v4 renamed the mode keys: carry a changed key over before old names are dropped.
+  if (from < 4 && stored?.keys) {
+    const { highlight, hide, ...keys } = stored.keys;
+    stored = { ...stored, keys: { ...keys, ...(highlight !== undefined && { all: highlight }), ...(hide !== undefined && { hideMode: hide }) } };
+  }
   const data = merge(DEFAULTS, stored || {});
   for (const k of Object.keys(data)) if (!(k in DEFAULTS)) delete data[k];
   for (const k of Object.keys(data.keys)) if (!(k in DEFAULTS.keys)) delete data.keys[k];
-  const from = stored?.version || 1;
   // v1 saved every default, so a stored "m" was almost always just the old default.
   if (from < 2 && data.cardSize === "m") data.cardSize = "auto";
   // 30 was the first reader default, saved like every value: move it to the new one.
   if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
+  // "Hide ticked" is now All with hidden galleries removed.
+  if (from < 4 && data.mode === "hide") data.hideMode = "remove";
+  if (data.mode !== "only") data.mode = "all";
+  if (data.hideMode !== "remove") data.hideMode = "blur";
   data.version = SETTINGS_VERSION;
   return data;
 }

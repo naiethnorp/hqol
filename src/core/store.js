@@ -4,11 +4,29 @@
 import { Emitter } from "./events.js";
 import { tagKey, warningsOf, PLAIN_NS } from "./model.js";
 
+/**
+ * Two modes: "all" shows every gallery, "only" just those with a highlighted
+ * tag. Older values ("highlight", "hide") read as "all".
+ */
+export function normMode(m) {
+  return m === "only" ? "only" : "all";
+}
+
+/** Galleries with a hidden tag: "blur" (shown faded) or "remove" (not shown). */
+export function normHideMode(m) {
+  return m === "remove" ? "remove" : "blur";
+}
+
 export class FilterState extends Emitter {
-  constructor({ mode = "highlight", marked = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
+  // marked: tags to highlight; hidden: tags whose galleries are blurred or
+  // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
+  // in one set at most.
+  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
     super();
-    this.mode = mode;
-    this.marked = new Set(marked);
+    this.mode = normMode(mode);
+    this.hideMode = normHideMode(hideMode);
+    this.hidden = new Set(hidden);
+    this.marked = new Set([...marked].filter((k) => !this.hidden.has(k)));
     this.languages = new Set(languages);
     this.warningTags = warningTags;
     this.hiddenTags = hiddenTags;
@@ -25,19 +43,44 @@ export class FilterState extends Emitter {
   }
 
   setMode(mode) {
+    mode = normMode(mode);
     if (this.mode === mode) return;
     this.mode = mode;
     this.emit("change", { what: "mode" });
   }
 
+  setHideMode(m) {
+    m = normHideMode(m);
+    if (this.hideMode === m) return;
+    this.hideMode = m;
+    this.emit("change", { what: "hideMode" });
+  }
+
   toggleTag(key, on = !this.marked.has(key)) {
-    if (on) this.marked.add(key);
-    else this.marked.delete(key);
-    this.emit("change", { what: "tags" });
+    this.setTags([key], on);
   }
 
   setTags(keys, on) {
-    for (const k of keys) on ? this.marked.add(k) : this.marked.delete(k);
+    for (const k of keys) {
+      if (on) {
+        this.marked.add(k);
+        this.hidden.delete(k);
+      } else this.marked.delete(k);
+    }
+    this.emit("change", { what: "tags" });
+  }
+
+  toggleHidden(key, on = !this.hidden.has(key)) {
+    this.setHidden([key], on);
+  }
+
+  setHidden(keys, on) {
+    for (const k of keys) {
+      if (on) {
+        this.hidden.add(k);
+        this.marked.delete(k);
+      } else this.hidden.delete(k);
+    }
     this.emit("change", { what: "tags" });
   }
 
@@ -62,6 +105,11 @@ export class FilterState extends Emitter {
     return this.marked.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.marked.has(t.name));
   }
 
+  /** Is this tag hidden? Same matching as isMarked. */
+  isHidden(t) {
+    return this.hidden.has(tagKey(t)) || (PLAIN_NS.has(t.ns) && this.hidden.has(t.name));
+  }
+
   /** How an item should look right now (cached until the filter or the item's tags/language change). */
   classify(item) {
     const hit = this._cls.get(item);
@@ -81,23 +129,30 @@ export class FilterState extends Emitter {
     const known = item.tags != null;
     const langOk = !this.languages.size || this.languages.has(item.language || "other");
 
+    // Hidden tags present, as entries for chips: the hide tag's own entry
+    // (code, color) or a plain one for a picked tag.
+    const hideByName = new Map(this.hiddenTags.map((e) => [e.name, e]));
+    const blocked = (item.tags || [])
+      .filter((t) => this.isHidden(t))
+      .map((t) => (PLAIN_NS.has(t.ns) && hideByName.get(t.name)) || { name: t.name, code: "", color: "" });
+
     let visible = langOk;
     if (known && this.mode === "only") visible = visible && isMarked;
-    if (known && this.mode === "hide") visible = visible && !isMarked;
+    if (blocked.length && this.hideMode === "remove") visible = false;
 
     return {
       visible,
       known,
-      highlighted: isMarked && this.mode !== "hide",
+      highlighted: isMarked,
       warnings, // all warning tags present (shown as chips even if not marked)
       markedWarnings,
       picked: markedOther.map((t) => t.name), // other ticked tags, shown by name
-      blocked: warningsOf(item, this.hiddenTags), // hide tags present: the card is blurred out
+      blocked, // hidden tags present: the card is blurred out (or removed, see hideMode)
     };
   }
 
   toJSON() {
-    return { mode: this.mode, marked: [...this.marked], languages: [...this.languages] };
+    return { mode: this.mode, hideMode: this.hideMode, marked: [...this.marked], hidden: [...this.hidden], languages: [...this.languages] };
   }
 }
 

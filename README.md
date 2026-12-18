@@ -4,15 +4,15 @@
 
 Your QoL H Tools.
 
-A userscript (Tampermonkey) that replaces the gallery lists and the reader of supported sites with one gallery view and one reader that look and work the same everywhere. It shows each gallery's tags, page count, language and favorite status, lets you highlight, show only, or hide galleries by tag, and remembers where you stopped reading.
+A userscript (Tampermonkey) that replaces the gallery lists and the reader of supported sites with one gallery view and one reader that look and work the same everywhere. It shows each gallery's tags, page count, language and favorite status, lets you highlight galleries by tag, show only those, or blur or remove galleries by tag, and remembers where you stopped reading.
 
 ## Gallery view
-- Cards with page count, language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hide tag (`yaoi` and `futanari` by default) are blurred out, clear on hover; reading progress as `12/42` (`✓` when finished)
+- Cards with page count, language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hidden tag (`yaoi` and `futanari` by default) are blurred out, clear on hover, or removed; reading progress as `12/42` (`✓` when finished)
 - Hover tooltip with every tag, grouped by namespace, plus a larger preview; on phones and other touch screens, an ⓘ button on each card opens the same as a bottom sheet
-- Tag panel: highlight tags, picked tags (× to remove) added through a search with suggestions from the loaded galleries, language filter
-- Three modes: **Highlight**, **Only** (just ticked tags), **Hide** (no ticked tags)
+- Tag panel: highlight tags, hide tags, picked tags added through a search with suggestions from the loaded galleries (Enter highlights, Shift+Enter or ⊘ hides; click a picked tag to switch between highlight and hide, × to remove), language filter
+- Two modes: **All** (highlighted tags marked) and **Only** (just galleries with a highlighted tag); galleries with a hidden tag are blurred or removed (**Blur** / **Remove** button) in both
 - Load more pages into the same view, optional infinite scroll (Settings)
-- Page state (mode, ticked tags, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
+- Page state (mode, ticked and hidden tags, blur / remove, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
 - One-row toolbar on every screen: on narrower ones the stats get short and pages per load, settings and the site's view move into the ⋯ menu; on phones the labels become icons
 
 ## Reader
@@ -28,7 +28,7 @@ A userscript (Tampermonkey) that replaces the gallery lists and the reader of su
 - A bot check at the reader's URL (one that asks you to click) is left alone; the reader mounts once the real page is there
 
 ## Everywhere
-- Keyboard shortcuts. Lists: `h` `o` `x` mode, `t` tags, `l` load, `←` `→` pages. Reader: `←` `→` `Space` `PageUp` `PageDown` `Home` `End`, `m` single/strip, `f` fit, `g` grid, `b`/`Esc` back to the gallery. Both: `v` switch view, `s` settings. Letter keys can be changed in Settings
+- Keyboard shortcuts. Lists: `h` all, `o` only, `x` blur / remove, `t` tags, `l` load, `←` `→` pages. Reader: `←` `→` `Space` `PageUp` `PageDown` `Home` `End`, `m` single/strip, `f` fit, `g` grid, `b`/`Esc` back to the gallery. Both: `v` switch view, `s` settings. Letter keys can be changed in Settings
 - Settings: card size (Auto: small on narrow screens), theme, hover preview, highlight tags and hide tags per site (text, emoji or a small image, a color, on/off; export / import), reader (mode, fit, direction, pages ahead, remember last page), gallery cache retention (IndexedDB), request delay, export / import
 - Switch back to the site's own view at any time (`v` or the ⇄ button); HQoL falls back to it if a site changes and the adapter breaks
 - Requests go through a per-site queue: spaced out, shared across tabs, paused on 429s. Nothing leaves the browser except requests to the site itself

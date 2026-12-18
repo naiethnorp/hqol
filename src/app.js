@@ -73,6 +73,13 @@ export function start(site, { version, build }) {
   initFavorites(app);
 
   app.openSettings = () => openSettings({ site, ctx: app, onClose: () => app.remount() });
+  // Blur or remove galleries with a hidden tag; the choice is also the default.
+  app.toggleHideMode = () => {
+    if (!app.filter) return;
+    const m = app.filter.hideMode === "blur" ? "remove" : "blur";
+    app.filter.setHideMode(m);
+    settings.set("hideMode", m);
+  };
   app.toggleView = () => {
     settings.set("enabled", !settings.get("enabled"));
     app.remount();
@@ -81,7 +88,7 @@ export function start(site, { version, build }) {
     const main = app.page?.primary;
     if (!main || !app.filter) return null;
     const f = app.filter.toJSON();
-    const state = { m: f.mode, t: f.marked, l: f.languages };
+    const state = { m: f.mode, b: f.hideMode, t: f.marked, x: f.hidden, l: f.languages };
     if (main.store.pageLoaded > main.store.pageFirst) state.p = main.store.pageLoaded;
     return state;
   };
@@ -92,6 +99,8 @@ export function start(site, { version, build }) {
     writeView(state);
     settings.setSite(site.id, "marked", f.marked);
     settings.setSite(site.id, "seenHighlights", app.filter.warningTags.map((w) => w.name));
+    settings.setSite(site.id, "hidden", f.hidden);
+    settings.setSite(site.id, "seenHidden", app.filter.hiddenTags.map((w) => w.name));
     settings.setSite(site.id, "languages", f.languages);
   };
   app.fallback = (msg) => {
@@ -187,12 +196,21 @@ function remount(app) {
   const seen = new Set(siteCfg.seenHighlights || []);
   const fresh = warningTags.map((w) => w.name).filter((n) => !seen.has(n));
   const marked = restore?.t || siteCfg.marked || [];
+  // Hide tags the same way: off ones not hidden, new ones hidden.
+  const allHidden = cleanList(siteCfg.hiddenTags || siteHidden(site));
+  const hiddenTags = activeList(allHidden);
+  const offHidden = new Set(allHidden.filter((w) => !w.enabled).map((w) => w.name));
+  const seenHidden = new Set(siteCfg.seenHidden || []);
+  const freshHidden = hiddenTags.map((w) => w.name).filter((n) => !seenHidden.has(n));
+  const hidden = restore?.x || siteCfg.hidden || [];
   app.filter = new FilterState({
     mode: restore?.m || settings.get("mode"),
+    hideMode: restore?.b || settings.get("hideMode"),
     marked: [...new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
+    hidden: [...new Set([...hidden, ...freshHidden])].filter((k) => !offHidden.has(k)),
     languages: restore?.l || siteCfg.languages || [],
     warningTags,
-    hiddenTags: activeList(siteCfg.hiddenTags || siteHidden(site)),
+    hiddenTags,
   });
   const page = { route, controllers: [], primary: null };
   app.page = page;

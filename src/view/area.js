@@ -12,14 +12,18 @@ import { shownAs } from "../core/highlight.js";
 import { settings } from "../core/settings.js";
 
 const MODES = [
-  ["highlight", "Highlight", "★", "Mark galleries with ticked tags (h)"],
-  ["only", "Only", "◎", "Show only galleries with ticked tags (o)"],
-  ["hide", "Hide", "⊘", "Hide galleries with ticked tags (x)"],
+  ["all", "All", "▦", "All galleries, ticked tags highlighted (h)"],
+  ["only", "Only", "◎", "Only galleries with a highlighted tag (o)"],
 ];
+// What happens to galleries with a hidden tag; the button shows the current one.
+const HIDE_MODES = {
+  blur: ["Blur", "▒", "Galleries with a hidden tag are blurred (x: remove them instead)"],
+  remove: ["Remove", "⊘", "Galleries with a hidden tag are removed (x: blur them instead)"],
+};
 const MAX_SUGGESTIONS = 12;
 const SORTS = [
   ["default", "Site order"],
-  ["warn-first", "Ticked first"],
+  ["warn-first", "Highlighted first"],
   ["fav-first", "Favorites first"],
   ["pages-desc", "Most pages"],
   ["pages-asc", "Fewest pages"],
@@ -108,16 +112,22 @@ export class AreaView {
       h("button", { title, "aria-label": label, onclick: () => this.actions.setMode(m) },
         h("span", { class: "ic", text: icon }), h("span", { class: "lbl", text: label })),
     );
+    this.hideBtn = h("button", { class: "btn hidemode", onclick: () => this.actions.toggleHideMode() },
+      (this.hideIc = h("span", { class: "ic" })), (this.hideLbl = h("span", { class: "lbl" })));
     this.statsEl = h("span", { class: "stats full" });
     this.statsShort = h("span", { class: "stats short", title: "Shown / loaded" });
     this.progress = h("div", { class: "progress", hidden: true }, (this.progressBar = h("i")));
     this.tagCount = h("b", { class: "count" });
     this.panelBtn = h("button", { class: "btn", title: "Tag panel (t)", onclick: () => this.togglePanel() }, "Tags", this.tagCount);
-    this.sortSel = h(
-      "select",
-      { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
-      SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v })),
-    );
+    const sortSelect = () =>
+      h(
+        "select",
+        { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
+        SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v })),
+      );
+    // One in the bar, one in the ⋯ menu (very narrow bars), kept in step by applySort.
+    this.sortSel = sortSelect();
+    this.menuSort = sortSelect();
     const sort = h("label", { class: "btn sort" }, h("span", { class: "ic", text: "⇅" }), this.sortSel);
 
     // Pages per load: one input in the bar, one in the menu, kept in step.
@@ -136,6 +146,7 @@ export class AreaView {
       { class: "menu", hidden: true },
       h("div", { class: "menu-head" }, h("span", { class: "brand", text: "HQoL – Your QoL H Tools" }), (this.menuStats = h("span", { class: "stats" }))),
       paginate ? h("label", { class: "menu-row" }, "Pages per load", this.menuPages) : null,
+      h("label", { class: "menu-row sort-row" }, "Sort", this.menuSort),
       h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.openSettings(); } }, h("span", { text: "⚙" }), "Settings", h("kbd", { text: "s" })),
       h("button", { class: "menu-row item", onclick: () => { this.closeMenu(); this.actions.toggleView(); } }, h("span", { text: "⇄" }), "Site's own view", h("kbd", { text: "v" })),
     );
@@ -146,6 +157,7 @@ export class AreaView {
       { class: "toolbar" },
       h("span", { class: "brand", text: "HQoL", title: "HQoL – Your QoL H Tools" }),
       h("div", { class: "seg" }, this.modeBtns),
+      this.hideBtn,
       this.panelBtn,
       sort,
       h("span", { class: "sep wide" }),
@@ -186,8 +198,14 @@ export class AreaView {
   syncToolbar() {
     if (!this.primary) return;
     this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
+    const [label, icon, title] = HIDE_MODES[this.filter.hideMode];
+    this.hideLbl.textContent = label;
+    this.hideIc.textContent = icon;
+    this.hideBtn.title = title;
+    this.hideBtn.setAttribute("aria-label", `Hidden galleries: ${label}`);
+    this.hideBtn.classList.toggle("on", this.filter.hideMode === "remove");
     this.panelBtn.classList.toggle("on", !this.panel?.hidden);
-    const ticked = this.filter.marked.size;
+    const ticked = this.filter.marked.size + this.filter.hidden.size;
     this.tagCount.textContent = ticked ? String(ticked) : "";
     this.tagCount.hidden = !ticked;
     const remaining = this.store.pageMax - this.store.pageLoaded;
@@ -290,15 +308,52 @@ export class AreaView {
       ),
     );
 
-    // Tags: only the picked ones are shown (with ×); typing suggests tags from
-    // the loaded galleries.
+    // Hide tags: galleries with a ticked one are blurred or removed.
+    const hideKeys = f.hiddenTags.map((w) => w.name);
+    panel.append(
+      h(
+        "div",
+        null,
+        h(
+          "div",
+          { class: "group-head" },
+          "Hide tags",
+          hideKeys.length ? null : h("span", { class: "muted", text: "(none: add them in settings)" }),
+          h("span", { class: "grow" }),
+          hideKeys.length ? h("button", { class: "link", text: "All", onclick: () => f.setHidden(hideKeys, true) }) : null,
+          hideKeys.length ? h("button", { class: "link", text: "None", onclick: () => f.setHidden(hideKeys, false) }) : null,
+        ),
+        h(
+          "div",
+          { class: "tags" },
+          f.hiddenTags.map((w) =>
+            this.tagChip({
+              label: shownAs(w) === w.name ? "" : w.name,
+              badge: highlightBadge(w, { hide: true }),
+              count: plainCount(counts, w.name),
+              on: f.hidden.has(w.name),
+              warn: true,
+              onchange: (on) => f.toggleHidden(w.name, on),
+            }),
+          ),
+        ),
+      ),
+    );
+
+    // Tags: only the picked ones are shown (click flips highlight / hide, ×
+    // removes); typing suggests tags from the loaded galleries.
     const warnSet = new Set(warnKeys);
-    const picked = [...f.marked].filter((k) => !warnSet.has(k)).sort();
+    const hideSet = new Set(hideKeys);
+    const listed = (c) => PLAIN_NS.has(c.tag.ns) && (warnSet.has(c.tag.name) || hideSet.has(c.tag.name));
+    const picked = [
+      ...[...f.marked].filter((k) => !warnSet.has(k)).map((key) => ({ key, hide: false })),
+      ...[...f.hidden].filter((k) => !hideSet.has(k)).map((key) => ({ key, hide: true })),
+    ].sort((a, b) => a.key.localeCompare(b.key));
     const q = this.tagQuery.trim().toLowerCase();
     let sugs = [];
     if (q) {
       sugs = [...counts.values()]
-        .filter((c) => !f.marked.has(c.key) && !(PLAIN_NS.has(c.tag.ns) && warnSet.has(c.tag.name)))
+        .filter((c) => !f.marked.has(c.key) && !f.hidden.has(c.key) && !listed(c))
         .map((c) => ({ c, at: c.tag.name.startsWith(q) || c.key.startsWith(q) ? 0 : c.key.includes(q) ? 1 : -1 }))
         .filter((x) => x.at >= 0)
         .sort((a, b) => a.at - b.at || b.c.count - a.c.count || a.c.key.localeCompare(b.c.key))
@@ -306,17 +361,18 @@ export class AreaView {
         .map((x) => x.c);
     }
     this.sugIndex = Math.min(this.sugIndex || 0, Math.max(0, sugs.length - 1));
-    const add = (key) => {
+    const add = (key, hide = false) => {
       this.tagQuery = "";
       this.sugIndex = 0;
       this.keepSearchFocus = true;
-      f.toggleTag(key, true);
+      hide ? f.toggleHidden(key, true) : f.toggleTag(key, true);
       this.renderPanel();
     };
     const search = h("input", {
       class: "search",
       type: "search",
       placeholder: "Find a tag…",
+      title: "Enter: highlight the tag. Shift+Enter: hide galleries with it",
       autocomplete: "off",
       value: this.tagQuery,
       oninput: (e) => {
@@ -332,7 +388,7 @@ export class AreaView {
           this.renderPanel();
         } else if (e.key === "Enter") {
           e.preventDefault();
-          if (sugs[this.sugIndex]) add(sugs[this.sugIndex].key);
+          if (sugs[this.sugIndex]) add(sugs[this.sugIndex].key, e.shiftKey);
         } else if (e.key === "Escape") {
           e.stopPropagation();
           this.tagQuery = "";
@@ -354,21 +410,49 @@ export class AreaView {
           "Tags",
           h("span", { class: "muted", text: picked.length ? "" : "(none picked)" }),
           h("span", { class: "grow" }),
-          picked.length ? h("button", { class: "link", text: "Clear", onclick: () => f.setTags(picked, false) }) : null,
+          picked.length
+            ? h("button", {
+                class: "link",
+                text: "Clear",
+                onclick: () => {
+                  f.setTags(picked.filter((p) => !p.hide).map((p) => p.key), false);
+                  f.setHidden(picked.filter((p) => p.hide).map((p) => p.key), false);
+                },
+              })
+            : null,
         ),
         h(
           "div",
           { class: "tags picked" },
-          picked.map((key) => {
+          picked.map(({ key, hide }) => {
             const [ns, name] = nsOf(key);
             const n = counts.get(key)?.count;
+            // Click the chip: highlight <-> hide. ×: remove.
+            const flip = () => (hide ? f.toggleTag(key, true) : f.toggleHidden(key, true));
             return h(
               "span",
-              { class: "tag on pill" },
+              {
+                class: ["tag on pill", hide && "hide"],
+                role: "button",
+                tabindex: "0",
+                title: hide ? `Hidden: ${key}. Click to highlight it instead` : `Highlighted: ${key}. Click to hide it instead`,
+                onclick: flip,
+                onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), flip()),
+              },
+              hide ? h("span", { class: "ic", text: "⊘" }) : null,
               ns ? h("span", { class: "ns", text: `${ns}:` }) : null,
               h("span", { class: "name", text: name }),
               n != null ? h("span", { class: "count", text: String(n) }) : null,
-              h("button", { class: "x", text: "×", title: `Remove ${key}`, "aria-label": `Remove ${key}`, onclick: () => f.toggleTag(key, false) }),
+              h("button", {
+                class: "x",
+                text: "×",
+                title: `Remove ${key}`,
+                "aria-label": `Remove ${key}`,
+                onclick: (e) => {
+                  e.stopPropagation();
+                  hide ? f.toggleHidden(key, false) : f.toggleTag(key, false);
+                },
+              }),
             );
           }),
           h(
@@ -400,6 +484,17 @@ export class AreaView {
                           c.tag.ns !== "tag" ? h("span", { class: "ns", text: `${c.tag.ns}:` }) : null,
                           h("span", { class: "name", text: c.tag.name }),
                           h("span", { class: "count", text: String(c.count) }),
+                          h("button", {
+                            class: "sug-hide",
+                            text: "⊘",
+                            title: "Hide galleries with this tag (Shift+Enter)",
+                            "aria-label": `Hide ${c.key}`,
+                            onmousedown: (e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              add(c.key, true);
+                            },
+                          }),
                         ),
                       )
                     : h("div", { class: "sug none", text: counts.size ? "No tag matches" : "Tags appear as galleries load" }),
@@ -431,7 +526,7 @@ export class AreaView {
 
   // ---------- grid ----------
   info(item) {
-    return { item, cls: this.filter.classify(item), isMarked: (t) => this.filter.isMarked(t) };
+    return { item, cls: this.filter.classify(item), isMarked: (t) => this.filter.isMarked(t), isHidden: (t) => this.filter.isHidden(t) };
   }
 
   onAdd(items) {
@@ -462,7 +557,7 @@ export class AreaView {
     this.sortTimer = setTimeout(() => {
       const mode = settings.get("sort");
       const list = this.store.list();
-      if (this.sortSel) this.sortSel.value = mode;
+      if (this.sortSel) this.sortSel.value = this.menuSort.value = mode;
       const idx = new Map(list.map((it, i) => [it.id, i]));
       const key = {
         default: () => 0,
@@ -519,11 +614,12 @@ export class AreaView {
   }
 
   renderStats() {
-    let shown = 0, hidden = 0, pending = 0, failed = 0;
+    let shown = 0, hidden = 0, blurred = 0, pending = 0, failed = 0;
     for (const it of this.store.items.values()) {
       const c = this.filter.classify(it);
       if (c.visible) shown++;
       else hidden++;
+      if (c.visible && c.blocked.length) blurred++;
       if (it.tags == null) it.status === "error" ? failed++ : pending++;
     }
     const s = this.store;
@@ -531,6 +627,7 @@ export class AreaView {
     const parts = [
       ["Shown", shown],
       ["Hidden", hidden],
+      ...(blurred ? [["Blurred", blurred]] : []),
     ];
     const el = this.statsEl || this.miniStats;
     if (!el) return;

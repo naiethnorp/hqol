@@ -94,7 +94,7 @@ export class Tooltip {
 
   render(getInfo) {
     this.getInfo = getInfo;
-    const { item, cls, isMarked } = getInfo();
+    const { item, cls, isMarked, isHidden } = getInfo();
     clear(this.el);
     // Title on top; cover on the left, details on the right (wide, not tall).
     // A landscape cover goes on top at the full width instead, or it'd be tiny.
@@ -170,7 +170,7 @@ export class Tooltip {
           "div",
           { class: "ns-row" },
           h("span", { class: "ns-name", text: `${ns}:` }),
-          tags.map((t) => h("span", { class: ["tg", isMarked?.(t) && "mark"], text: t.name })),
+          tags.map((t) => h("span", { class: ["tg", isMarked?.(t) && "mark", isHidden?.(t) && "hide"], text: t.name })),
         ),
       );
     }

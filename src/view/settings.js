@@ -7,9 +7,9 @@ import { toast } from "./toast.js";
 import { highlightEditor } from "./highlighteditor.js";
 
 export const SHORTCUTS = [
-  ["highlight", "Mode: highlight"],
-  ["only", "Mode: only ticked"],
-  ["hide", "Mode: hide ticked"],
+  ["all", "Mode: all (highlight ticked tags)"],
+  ["only", "Mode: only galleries with highlighted tags"],
+  ["hideMode", "Hidden galleries: blur / remove"],
   ["panel", "Open or close the tag panel"],
   ["load", "Load the next page"],
   ["prev", "Previous page"],
@@ -149,7 +149,8 @@ export function openSettings({ site, ctx, onClose }) {
     ),
 
     h("h3", { text: "Filtering" }),
-    field("Default mode", select("mode", [["highlight", "Highlight"], ["only", "Only ticked"], ["hide", "Hide ticked"]])),
+    field("Default mode", select("mode", [["all", "All (highlight ticked tags)"], ["only", "Only galleries with highlighted tags"]])),
+    field("Galleries with a hidden tag", select("hideMode", [["blur", "Blur (hover to see)"], ["remove", "Remove"]])),
 
     h("h3", { text: `Highlight tags (${site.name})` }),
     h("div", {
@@ -161,7 +162,7 @@ export function openSettings({ site, ctx, onClose }) {
     h("h3", { text: `Hide tags (${site.name})` }),
     h("div", {
       class: "hint",
-      text: "Galleries with one of these tags are blurred out (hover to see them), with a black chip on the card. Same fields as highlight tags.",
+      text: "Galleries with one of these tags are blurred out (hover to see them) or removed, with a black chip on the card. Ticked by default; tick or untick them in the tag panel. Same fields as highlight tags.",
     }),
     highlightEditor({ site, ctx, hide: true }),
 

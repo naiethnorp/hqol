@@ -15,10 +15,11 @@ export function initShortcuts(app) {
     if (action === "view") app.toggleView();
     else if (action === "settings") app.openSettings();
     else if (!main || !action) handled = false;
-    else if (action === "highlight" || action === "only" || action === "hide") {
+    else if (action === "all" || action === "only") {
       app.filter.setMode(action);
       settings.set("mode", action);
-    } else if (action === "panel") main.view.togglePanel();
+    } else if (action === "hideMode") app.toggleHideMode();
+    else if (action === "panel") main.view.togglePanel();
     else if (action === "load") main.loadMore(1);
     else if ((action === "next" || action === "prev") && main.area.paginate && app.site.pageHref) {
       const s = main.store;

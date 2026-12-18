@@ -53,6 +53,7 @@ export class AreaController {
           ctx.filter.setMode(m);
           settings.set("mode", m);
         },
+        toggleHideMode: () => ctx.toggleHideMode(),
         loadMore: (n) => this.loadMore(n),
         retry: (it) => this.needInfo(it, 100, true),
         needInfo: (it, p) => this.needInfo(it, p),

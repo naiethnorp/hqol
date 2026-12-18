@@ -48,13 +48,43 @@ test("tag and language counts are cached until the store changes", () => {
   assert.equal(s.languageCounts().get("en"), undefined);
 });
 
-test("hide tags: blocked lists the ones present, apart from ticks and modes", () => {
-  const f = new FilterState({ hiddenTags: [{ name: "yaoi", code: "", color: "", enabled: true }] });
+test("hide tags: blocked lists the ticked ones present, as their entries", () => {
+  const yaoi = { name: "yaoi", code: "Y", color: "", enabled: true };
+  const f = new FilterState({ hiddenTags: [yaoi], hidden: ["yaoi"] });
   const it = { id: "1", tags: [tag("tag", "yaoi"), tag("female", "glasses")], language: "en" };
-  assert.deepEqual(f.classify(it).blocked.map((w) => w.name), ["yaoi"]);
-  assert.equal(f.classify(it).visible, true, "still shown, only blurred");
+  assert.deepEqual(f.classify(it).blocked, [yaoi]);
+  assert.equal(f.classify(it).visible, true, "blur: still shown");
   assert.deepEqual(f.classify({ id: "2", tags: [tag("female", "glasses")] }).blocked, []);
   assert.deepEqual(f.classify({ id: "3", tags: null }).blocked, [], "tags not loaded yet");
-  f.setHiddenTags([]);
-  assert.deepEqual(f.classify(it).blocked, [], "a new list is used at once");
+  f.toggleHidden("yaoi", false);
+  assert.deepEqual(f.classify(it).blocked, [], "unticked");
+  f.toggleHidden("female:glasses", true);
+  assert.deepEqual(f.classify(it).blocked, [{ name: "glasses", code: "", color: "" }], "a picked tag gets a plain entry");
+});
+
+test("modes: all / only, old names read as all; hide mode removes", () => {
+  assert.equal(new FilterState({ mode: "highlight" }).mode, "all");
+  assert.equal(new FilterState({ mode: "hide" }).mode, "all");
+  const f = new FilterState({ mode: "only", marked: ["glasses"], hidden: ["yaoi"] });
+  const plain = { id: "1", tags: [tag("female", "stockings")] };
+  const marked = { id: "2", tags: [tag("female", "glasses")] };
+  const both = { id: "3", tags: [tag("female", "glasses"), tag("tag", "yaoi")] };
+  assert.deepEqual([plain, marked, both].map((i) => f.classify(i).visible), [false, true, true]);
+  assert.equal(f.classify(both).highlighted, true, "highlighted and blurred at once");
+  f.setMode("all");
+  assert.deepEqual([plain, marked, both].map((i) => f.classify(i).visible), [true, true, true]);
+  f.setHideMode("remove");
+  assert.deepEqual([plain, marked, both].map((i) => f.classify(i).visible), [true, true, false], "hidden wins");
+  f.setHideMode("bogus");
+  assert.equal(f.hideMode, "blur");
+});
+
+test("a tag is highlighted or hidden, never both", () => {
+  const f = new FilterState({ marked: ["a", "b"], hidden: ["b"] });
+  assert.deepEqual([...f.marked], ["a"], "hidden wins when both are given");
+  f.toggleHidden("a", true);
+  assert.deepEqual([[...f.marked], [...f.hidden].sort()], [[], ["a", "b"]]);
+  f.setTags(["a", "b"], true);
+  assert.deepEqual([[...f.marked], [...f.hidden]], [["a", "b"], []]);
+  assert.deepEqual(f.toJSON().hidden, []);
 });
