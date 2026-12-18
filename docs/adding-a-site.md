@@ -26,7 +26,7 @@ export default {
   match: (loc) => loc.host === "example.com",
   queue: { concurrency: 2, delay: 300 },  // stay under the site's limits
   capabilities: { favorites: false, language: true, pageCount: true, pagination: true },
-  warningTags: [{ name: "netorare", code: "N" }],
+  highlightTags: [{ name: "netorare", code: "N" }],
   hiddenTags: [{ name: "yaoi", code: "" }], // optional: hide tags (blurred cards); default yaoi
 
   isChallenge: (text) => /Just a moment/.test(text),  // bot-check page -> clear error, not bad data

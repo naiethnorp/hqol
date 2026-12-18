@@ -165,7 +165,7 @@ export default {
   match: (loc) => loc.host === "hentainexus.com",
   queue: { concurrency: 2, delay: 400 },
   capabilities: { favorites: true, language: false, pageCount: true, pagination: true },
-  warningTags: defaultHighlights(),
+  highlightTags: defaultHighlights(),
 
   isChallenge(text) {
     return text.length < 20000 && /<title>Just a moment|cf-chl-/i.test(text);

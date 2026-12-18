@@ -10,7 +10,7 @@
 // }
 // Tag: { ns: string, name: string }   ns "tag" = plain tag
 
-/** Namespaces that count as "plain" tags for warning-tag matching. */
+/** Namespaces that count as "plain" tags for highlight and hide tag matching. */
 export const PLAIN_NS = new Set(["", "tag", "tags", "female", "male", "mixed", "other", "misc"]);
 
 export function tagKey(t) {
@@ -29,11 +29,11 @@ export function makeTag(ns, name) {
   return { ns: normName(ns) || "tag", name: normName(name) };
 }
 
-/** Warning tags whose name appears among the item's plain tags. */
-export function warningsOf(item, warningTags) {
+/** Entries of a tag list (highlight or hide tags) whose name appears among the item's plain tags. */
+export function highlightsOf(item, highlightTags) {
   if (!item.tags) return [];
   const names = new Set(item.tags.filter((t) => PLAIN_NS.has(t.ns)).map((t) => t.name));
-  return warningTags.filter((w) => names.has(normName(w.name)));
+  return highlightTags.filter((w) => names.has(normName(w.name)));
 }
 
 

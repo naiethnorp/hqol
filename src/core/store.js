@@ -2,7 +2,7 @@
 // AreaStore (one per list area: its items, order and page range).
 
 import { Emitter } from "./events.js";
-import { tagKey, warningsOf, PLAIN_NS } from "./model.js";
+import { tagKey, highlightsOf, PLAIN_NS } from "./model.js";
 
 /**
  * Two modes: "all" shows every gallery, "only" just those with a highlighted
@@ -21,14 +21,14 @@ export class FilterState extends Emitter {
   // marked: tags to highlight; hidden: tags whose galleries are blurred or
   // removed. Keys as tagKey() gives them, a bare name for plain tags. A key is
   // in one set at most.
-  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], warningTags = [], hiddenTags = [] } = {}) {
+  constructor({ mode = "all", hideMode = "blur", marked = [], hidden = [], languages = [], highlightTags = [], hiddenTags = [] } = {}) {
     super();
     this.mode = normMode(mode);
     this.hideMode = normHideMode(hideMode);
     this.hidden = new Set(hidden);
     this.marked = new Set([...marked].filter((k) => !this.hidden.has(k)));
     this.languages = new Set(languages);
-    this.warningTags = warningTags;
+    this.highlightTags = highlightTags;
     this.hiddenTags = hiddenTags;
     // classify() results, per item. Valid while the filter's rev and the
     // item's tags array and language are the ones they were computed from.
@@ -90,9 +90,9 @@ export class FilterState extends Emitter {
     this.emit("change", { what: "languages" });
   }
 
-  setWarningTags(list) {
-    this.warningTags = list;
-    this.emit("change", { what: "warnings" });
+  setHighlightTags(list) {
+    this.highlightTags = list;
+    this.emit("change", { what: "highlights" });
   }
 
   setHiddenTags(list) {
@@ -120,11 +120,11 @@ export class FilterState extends Emitter {
   }
 
   _classify(item) {
-    const warnings = warningsOf(item, this.warningTags);
-    const warnKeys = new Set(warnings.map((w) => w.name));
+    const highlights = highlightsOf(item, this.highlightTags);
+    const hlKeys = new Set(highlights.map((w) => w.name));
     const markedTags = (item.tags || []).filter((t) => this.isMarked(t));
-    const markedWarnings = warnings.filter((w) => this.marked.has(w.name));
-    const markedOther = markedTags.filter((t) => !(PLAIN_NS.has(t.ns) && warnKeys.has(t.name)));
+    const markedHighlights = highlights.filter((w) => this.marked.has(w.name));
+    const markedOther = markedTags.filter((t) => !(PLAIN_NS.has(t.ns) && hlKeys.has(t.name)));
     const isMarked = markedTags.length > 0;
     const known = item.tags != null;
     const langOk = !this.languages.size || this.languages.has(item.language || "other");
@@ -144,8 +144,8 @@ export class FilterState extends Emitter {
       visible,
       known,
       highlighted: isMarked,
-      warnings, // all warning tags present (shown as chips even if not marked)
-      markedWarnings,
+      highlights, // all highlight tags present (shown as chips even if not ticked)
+      markedHighlights,
       picked: markedOther.map((t) => t.name), // other ticked tags, shown by name
       blocked, // hidden tags present: the card is blurred out (or removed, see hideMode)
     };

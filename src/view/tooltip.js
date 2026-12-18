@@ -142,7 +142,7 @@ export class Tooltip {
       side.append(h("div", { class: "muted", text: "No tags" }));
       return;
     }
-    const warnNames = new Set([...cls.warnings, ...cls.blocked].map((w) => w.name));
+    const hlNames = new Set([...cls.highlights, ...cls.blocked].map((w) => w.name));
     const groups = new Map();
     for (const t of item.tags) {
       const ns = PLAIN_NS.has(t.ns) && t.ns !== "female" && t.ns !== "male" && t.ns !== "mixed" ? "tag" : t.ns;
@@ -150,19 +150,19 @@ export class Tooltip {
       groups.get(ns).push(t);
     }
     const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b));
-    // Hide tags first, then warning tags, each as their own row.
+    // Hide tags first, then highlight tags, each as their own row.
     if (cls.blocked.length) {
       side.append(h("div", { class: "ns-row" }, cls.blocked.map((w) =>
             h("span", { class: "tg hide", text: w.name, title: "Hide tag", style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null }),
           )));
     }
-    if (cls.warnings.length) {
-      side.append(h("div", { class: "ns-row" }, cls.warnings.map((w) =>
-            h("span", { class: "tg warn", text: w.name, style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null }),
+    if (cls.highlights.length) {
+      side.append(h("div", { class: "ns-row" }, cls.highlights.map((w) =>
+            h("span", { class: "tg hl", text: w.name, style: w.color ? { "--hl": w.color, "--hl-fg": textOn(w.color) } : null }),
           )));
     }
     for (const ns of order) {
-      const tags = groups.get(ns).filter((t) => !(PLAIN_NS.has(t.ns) && warnNames.has(t.name)));
+      const tags = groups.get(ns).filter((t) => !(PLAIN_NS.has(t.ns) && hlNames.has(t.name)));
       if (!tags.length) continue;
       tags.sort((a, b) => a.name.localeCompare(b.name));
       side.append(

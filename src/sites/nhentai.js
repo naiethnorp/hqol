@@ -239,7 +239,7 @@ export default {
   ready: () => waitFor(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
   queue: { concurrency: 2, delay: 250 },
   capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
-  warningTags: defaultHighlights(),
+  highlightTags: defaultHighlights(),
 
   isChallenge(text) {
     return text.length < 20000 && /<title>Just a moment|cf-chl-|challenge-platform/i.test(text);

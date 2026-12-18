@@ -6,8 +6,9 @@ import { Emitter } from "./events.js";
 
 const KEY = "settings";
 // 2: cardSize "auto" (was "m" by default); 3: readerPreload 20 (was 30 by default);
-// 4: modes all | only (were highlight | only | hide) + hideMode; keys all / hideMode
-const SETTINGS_VERSION = 4;
+// 4: modes all | only (were highlight | only | hide) + hideMode; keys all / hideMode;
+// 5: sites[id].warningTags -> highlightTags, sort "warn-first" -> "highlight-first"
+const SETTINGS_VERSION = 5;
 
 export const DEFAULTS = {
   version: SETTINGS_VERSION,
@@ -42,7 +43,7 @@ export const DEFAULTS = {
   readerDir: "auto", // auto (the site's) | ltr | rtl
   readerPreload: 20, // pages loaded ahead
   readerRemember: true, // keep the last page read per gallery (continue, "12/42" on cards)
-  sort: "default", // default | pages-asc | pages-desc | warn-first | fav-first
+  sort: "default", // default | pages-asc | pages-desc | highlight-first | fav-first
   galleryDays: 30, // forget gallery info not seen for this many days
   galleryMax: 20000, // per site; least recently seen go first
   queueDelay: 0, // extra ms between requests (added to the site default)
@@ -51,9 +52,9 @@ export const DEFAULTS = {
 };
 
 export const SITE_DEFAULTS = {
-  warningTags: null, // null = use the adapter's defaults; else [{name, code}]
-  hiddenTags: null, // null = the adapter's hiddenTags, else defaultHidden(); same entries as warningTags
-  marked: null, // null = warning tags
+  highlightTags: null, // null = use the adapter's defaults; else [{name, code}]
+  hiddenTags: null, // null = the adapter's hiddenTags, else defaultHidden(); same entries as highlightTags
+  marked: null, // null = highlight tags
   hidden: null, // hidden tag keys; null = the hide tags
   seenHidden: null, // hide tag names when `hidden` was saved: newer ones start ticked; else [tagKey]
   seenHighlights: null, // highlight tag names when `marked` was saved: newer ones start ticked
@@ -90,6 +91,16 @@ export function fromStored(stored) {
   if (from < 3 && data.readerPreload === 30) data.readerPreload = 20;
   // "Hide ticked" is now All with hidden galleries removed.
   if (from < 4 && data.mode === "hide") data.hideMode = "remove";
+  // v5: "warning tags" are called highlight tags everywhere.
+  if (from < 5) {
+    for (const site of Object.values(data.sites || {})) {
+      if (site && "warningTags" in site) {
+        if (site.highlightTags === undefined) site.highlightTags = site.warningTags;
+        delete site.warningTags;
+      }
+    }
+    if (data.sort === "warn-first") data.sort = "highlight-first";
+  }
   if (data.mode !== "only") data.mode = "all";
   if (data.hideMode !== "remove") data.hideMode = "blur";
   data.version = SETTINGS_VERSION;

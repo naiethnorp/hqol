@@ -98,7 +98,7 @@ export function start(site, { version, build }) {
     const f = app.filter.toJSON();
     writeView(state);
     settings.setSite(site.id, "marked", f.marked);
-    settings.setSite(site.id, "seenHighlights", app.filter.warningTags.map((w) => w.name));
+    settings.setSite(site.id, "seenHighlights", app.filter.highlightTags.map((w) => w.name));
     settings.setSite(site.id, "hidden", f.hidden);
     settings.setSite(site.id, "seenHidden", app.filter.hiddenTags.map((w) => w.name));
     settings.setSite(site.id, "languages", f.languages);
@@ -201,13 +201,13 @@ function remount(app, { keepPages = true } = {}) {
   log.debug("route", route.type, route);
   const restore = readView({ back: keepPages });
   const siteCfg = settings.site(site.id);
-  const allHighlight = cleanList(siteCfg.warningTags || site.warningTags);
-  const warningTags = activeList(allHighlight);
+  const allHighlight = cleanList(siteCfg.highlightTags || site.highlightTags);
+  const highlightTags = activeList(allHighlight);
   // Highlight tags that are turned off aren't ticked, even from a saved view;
   // ones added since the ticks were saved start ticked.
   const off = new Set(allHighlight.filter((w) => !w.enabled).map((w) => w.name));
   const seen = new Set(siteCfg.seenHighlights || []);
-  const fresh = warningTags.map((w) => w.name).filter((n) => !seen.has(n));
+  const fresh = highlightTags.map((w) => w.name).filter((n) => !seen.has(n));
   const marked = restore?.t || siteCfg.marked || [];
   // Hide tags the same way: off ones not hidden, new ones hidden.
   const allHidden = cleanList(siteCfg.hiddenTags || siteHidden(site));
@@ -222,7 +222,7 @@ function remount(app, { keepPages = true } = {}) {
     marked: [...new Set([...marked, ...fresh])].filter((k) => !off.has(k)),
     hidden: [...new Set([...hidden, ...freshHidden])].filter((k) => !offHidden.has(k)),
     languages: restore?.l || siteCfg.languages || [],
-    warningTags,
+    highlightTags,
     hiddenTags,
   });
   const page = { route, controllers: [], primary: null };

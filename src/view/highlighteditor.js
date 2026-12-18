@@ -10,10 +10,10 @@ import { highlightBadge } from "./badge.js";
 import { toast } from "./toast.js";
 
 export function highlightEditor({ site, ctx, hide = false }) {
-  // Shown when color is "": the theme's --warn, or black for hide tags.
+  // Shown when color is "": the theme's red (--warn), or black for hide tags.
   const DEFAULT_COLOR = hide ? "#000000" : "#e5484d";
-  const key = hide ? "hiddenTags" : "warningTags";
-  const defaults = () => (hide ? siteHidden(site) : site.warningTags);
+  const key = hide ? "hiddenTags" : "highlightTags";
+  const defaults = () => (hide ? siteHidden(site) : site.highlightTags);
   const word = hide ? "hide" : "highlight";
   const stored = () => settings.site(site.id)[key];
   // Editor rows: may hold half-typed entries (empty name, duplicate) that the
@@ -26,10 +26,10 @@ export function highlightEditor({ site, ctx, hide = false }) {
   const apply = (list) => {
     const f = ctx.filter;
     if (!f) return;
-    const before = new Set((hide ? f.hiddenTags : f.warningTags).map((e) => e.name));
+    const before = new Set((hide ? f.hiddenTags : f.highlightTags).map((e) => e.name));
     const active = activeList(list);
     const now = new Set(active.map((e) => e.name));
-    hide ? f.setHiddenTags(active) : f.setWarningTags(active);
+    hide ? f.setHiddenTags(active) : f.setHighlightTags(active);
     const set = (names, on) => (hide ? f.setHidden(names, on) : f.setTags(names, on));
     const added = [...now].filter((n) => !before.has(n));
     const gone = [...before].filter((n) => !now.has(n));

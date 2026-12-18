@@ -152,7 +152,7 @@ export default {
   // 120 reads/min per IP for visitors -> stay under it.
   queue: { concurrency: 1, delay: 650 },
   capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
-  warningTags: defaultHighlights(),
+  highlightTags: defaultHighlights(),
 
   isChallenge(text) {
     return text.length < 40000 && /Making sure you(?:&#39;|')re not a bot|anubis_challenge|id="anubis/i.test(text);

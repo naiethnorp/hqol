@@ -26,7 +26,7 @@ test("settings v2: the old default card size moves to auto, a chosen one stays",
   assert.equal(fromStored({ version: 1, cardSize: "s" }).cardSize, "s");
   assert.equal(fromStored({}).cardSize, "auto");
   assert.equal(fromStored({ version: 2, cardSize: "m" }).cardSize, "m", "chosen after v2");
-  assert.equal(fromStored({ version: 1 }).version, 4);
+  assert.equal(fromStored({ version: 1 }).version, 5);
   assert.equal(fromStored({ version: 2, readerPreload: 30 }).readerPreload, 20, "old default moves");
   assert.equal(fromStored({ version: 2, readerPreload: 12 }).readerPreload, 12);
   assert.equal(fromStored({ version: 3, readerPreload: 30 }).readerPreload, 30, "chosen after v3");
@@ -53,4 +53,15 @@ test("settings v4: modes all / only, hide mode, renamed keys", () => {
   assert.equal(fromStored({ version: 3, mode: "only" }).mode, "only");
   assert.equal(fromStored({ version: 4, mode: "bogus", hideMode: "x" }).mode, "all");
   assert.equal(fromStored({ version: 4, hideMode: "remove" }).hideMode, "remove");
+});
+
+test("settings v5: warningTags becomes highlightTags, warn-first becomes highlight-first", () => {
+  const list = [{ name: "netorare", code: "N" }];
+  const s = fromStored({ version: 4, sort: "warn-first", sites: { a: { warningTags: list, marked: ["netorare"] }, b: { warningTags: null } } });
+  assert.deepEqual(s.sites.a.highlightTags, list);
+  assert.equal("warningTags" in s.sites.a, false);
+  assert.deepEqual(s.sites.a.marked, ["netorare"]);
+  assert.equal(s.sites.b.highlightTags, null);
+  assert.equal(s.sort, "highlight-first");
+  assert.equal(fromStored({ version: 5, sort: "fav-first" }).sort, "fav-first");
 });

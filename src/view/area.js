@@ -33,7 +33,7 @@ function tagIcon() {
 }
 const SORTS = [
   ["default", "Site order"],
-  ["warn-first", "Highlighted first"],
+  ["highlight-first", "Highlighted first"],
   ["fav-first", "Favorites first"],
   ["pages-desc", "Most pages"],
   ["pages-asc", "Fewest pages"],
@@ -288,8 +288,8 @@ export class AreaView {
       }
     }
 
-    // Highlight tags (the site's warning tags; internally still `warningTags`)
-    const warnKeys = f.warningTags.map((w) => w.name);
+    // Highlight tags
+    const hlKeys = f.highlightTags.map((w) => w.name);
     panel.append(
       h(
         "div",
@@ -299,20 +299,20 @@ export class AreaView {
           { class: "group-head" },
           "Highlight tags",
           h("span", { class: "grow" }),
-          h("button", { class: "link", text: "All", onclick: () => f.setTags(warnKeys, true) }),
-          h("button", { class: "link", text: "None", onclick: () => f.setTags(warnKeys, false) }),
+          h("button", { class: "link", text: "All", onclick: () => f.setTags(hlKeys, true) }),
+          h("button", { class: "link", text: "None", onclick: () => f.setTags(hlKeys, false) }),
         ),
         h(
           "div",
           { class: "tags" },
-          f.warningTags.map((w) =>
+          f.highlightTags.map((w) =>
             this.tagChip({
               // Name only when the badge reads differently ("ntr" → netorare).
               label: shownAs(w) === w.name ? "" : w.name,
               badge: highlightBadge(w),
               count: plainCount(counts, w.name),
               on: f.marked.has(w.name),
-              warn: true,
+              hl: true,
               onchange: (on) => f.toggleTag(w.name, on),
             }),
           ),
@@ -344,7 +344,7 @@ export class AreaView {
               badge: highlightBadge(w, { hide: true }),
               count: plainCount(counts, w.name),
               on: f.hidden.has(w.name),
-              warn: true,
+              hl: true,
               onchange: (on) => f.toggleHidden(w.name, on),
             }),
           ),
@@ -354,11 +354,11 @@ export class AreaView {
 
     // Tags: only the picked ones are shown (click flips highlight / hide, ×
     // removes); typing suggests tags from the loaded galleries.
-    const warnSet = new Set(warnKeys);
+    const hlSet = new Set(hlKeys);
     const hideSet = new Set(hideKeys);
-    const listed = (c) => PLAIN_NS.has(c.tag.ns) && (warnSet.has(c.tag.name) || hideSet.has(c.tag.name));
+    const listed = (c) => PLAIN_NS.has(c.tag.ns) && (hlSet.has(c.tag.name) || hideSet.has(c.tag.name));
     const picked = [
-      ...[...f.marked].filter((k) => !warnSet.has(k)).map((key) => ({ key, hide: false })),
+      ...[...f.marked].filter((k) => !hlSet.has(k)).map((key) => ({ key, hide: false })),
       ...[...f.hidden].filter((k) => !hideSet.has(k)).map((key) => ({ key, hide: true })),
     ].sort((a, b) => a.key.localeCompare(b.key));
     const q = this.tagQuery.trim().toLowerCase();
@@ -523,11 +523,11 @@ export class AreaView {
     }
   }
 
-  tagChip({ ns, label, badge, count, on, warn, onchange }) {
+  tagChip({ ns, label, badge, count, on, hl, onchange }) {
     const box = h("input", { type: "checkbox", checked: on, onchange: (e) => onchange(e.target.checked) });
     return h(
       "label",
-      { class: ["tag", on && "on", warn && "warn"] },
+      { class: ["tag", on && "on", hl && "hl"] },
       box,
       ns ? h("span", { class: "ns", text: `${ns}:` }) : null,
       badge || null,
@@ -573,7 +573,7 @@ export class AreaView {
       const idx = new Map(list.map((it, i) => [it.id, i]));
       const key = {
         default: () => 0,
-        "warn-first": (it) => (this.filter.classify(it).highlighted ? 0 : 1),
+        "highlight-first": (it) => (this.filter.classify(it).highlighted ? 0 : 1),
         "fav-first": (it) => (it.fav ? 0 : 1),
         "pages-desc": (it) => -(it.pages || 0),
         "pages-asc": (it) => it.pages || 1e9,

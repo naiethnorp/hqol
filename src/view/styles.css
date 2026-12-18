@@ -241,7 +241,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .tag .ns { color: var(--fg-3); }
 .tag .count { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .tag.on { border-color: var(--accent); }
-.tag.warn .name { color: var(--accent-2); font-weight: 600; }
+.tag.hl .name { color: var(--accent-2); font-weight: 600; }
 .search { padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); min-width: 180px; }
 .tags.picked { overflow: visible; max-height: none; align-items: center; }
 .tag.pill { cursor: default; padding-right: 2px; }
@@ -362,13 +362,13 @@ label.check input { accent-color: var(--accent); margin: 0; }
   line-height: 16px;
   white-space: nowrap;
 }
-.chip.warn { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
-.chip.warn.off { opacity: 0.55; }
-.chip.warn.hide { --chip-bg: var(--hl, #000); }
-.chip.warn.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
+.chip.badge { --chip-bg: var(--hl, var(--warn)); color: var(--hl-fg, #fff); }
+.chip.badge.off { opacity: 0.55; }
+.chip.badge.hide { --chip-bg: var(--hl, #000); }
+.chip.badge.plain { --chip-bg: rgba(0, 0, 0, 0.6); }
 /* image code: fixed small size, whatever the image is */
-.chip.warn.img { padding: 1px 2px; display: inline-flex; align-items: center; }
-.chip.warn.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
+.chip.badge.img { padding: 1px 2px; display: inline-flex; align-items: center; }
+.chip.badge.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
 .chip.code { --chip-bg: var(--accent); }
 /* On the cover (highlight and ticked-tag chips, page count): background at
    70%, text / emoji / image at 90%. Opacity covers both, so the background
@@ -385,7 +385,7 @@ label.check input { accent-color: var(--accent); margin: 0; }
   background: var(--chip-bg);
   opacity: 0.7778;
 }
-.card .ov.tl .chip.warn.off { opacity: 0.55; }
+.card .ov.tl .chip.badge.off { opacity: 0.55; }
 .chip.lang { text-transform: uppercase; font-weight: 600; }
 .chip.lang.flag {
   background: none;
@@ -490,8 +490,8 @@ label.check input { accent-color: var(--accent); margin: 0; }
 }
 .tip .ns-name { color: var(--fg-3); text-transform: capitalize; margin-right: 4px; }
 .tip .tg { display: inline-block; margin: 1px 3px 1px 0; padding: 0 5px; border-radius: 4px; background: var(--bg-3); }
-.tip .tg.warn { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
-.tag .chip.warn { margin-right: 2px; }
+.tip .tg.hl { background: var(--hl, var(--warn)); color: var(--hl-fg, #fff); font-weight: 700; }
+.tag .chip.badge { margin-right: 2px; }
 .tip .tg.mark { outline: 1px solid var(--accent); }
 .tip .tg.hide, .tip .tg.mark.hide { background: var(--hl, #000); color: var(--hl-fg, #fff); font-weight: 700; text-decoration: line-through; }
 

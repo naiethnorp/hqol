@@ -5,8 +5,8 @@
 //            or "" for the tag name itself
 //   color    chip color "#rrggbb", or "" for the theme's default red
 //   enabled  false = kept in the list but not used (no chip, not in the panel)
-// Stored per site in settings.sites[id].warningTags (the old name; null = the
-// site's defaults). Old entries were { name, code } only.
+// Stored per site in settings.sites[id].highlightTags (null = the site's
+// defaults; "warningTags" before settings v5). Old entries were { name, code } only.
 // Hide tags use the same entries (settings.sites[id].hiddenTags): a card with
 // one is blurred out like a blacklisted gallery, its chip black by default.
 

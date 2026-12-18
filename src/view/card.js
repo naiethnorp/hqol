@@ -70,8 +70,8 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     // top-left: hide-tag chips, highlight chips, then the other ticked tags by name
     clear(tl);
     for (const w of cls.blocked) tl.append(highlightBadge(w, { hide: true }));
-    for (const w of cls.warnings) {
-      const on = cls.markedWarnings.includes(w);
+    for (const w of cls.highlights) {
+      const on = cls.markedHighlights.includes(w);
       tl.append(highlightBadge(w, { off: !on }));
     }
     for (const name of cls.picked) tl.append(h("span", { class: "chip code", text: name }));
