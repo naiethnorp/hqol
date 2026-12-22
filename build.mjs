@@ -76,7 +76,7 @@ const options = {
   format: "iife",
   target: "es2020",
   charset: "utf8",
-  legalComments: "none",
+  legalComments: "inline", // keeps only /*! … */ notices (the flag-icons license)
   loader: { ".css": "text" },
   define: {
     __HQOL_VERSION__: JSON.stringify(pkg.version),

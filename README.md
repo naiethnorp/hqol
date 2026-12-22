@@ -65,3 +65,5 @@ Adding a site: see [docs/adding-a-site.md](docs/adding-a-site.md).
 
 ## License
 GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
+
+Language flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT License, Copyright (c) 2013 Panayiotis Lipiridis).
