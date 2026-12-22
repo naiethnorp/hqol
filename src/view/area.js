@@ -6,7 +6,7 @@ import { createRoot, applyTheme } from "./root.js";
 import { createCard } from "./card.js";
 import { Tooltip } from "./tooltip.js";
 import { tagKey, authorKey, isAuthorKey, PLAIN_NS, AUTHOR_NS } from "../core/model.js";
-import { langName } from "./flags.js";
+import { langFlag, langName } from "./flags.js";
 import { highlightBadge } from "./badge.js";
 import { shownAs } from "../core/highlight.js";
 import { settings } from "../core/settings.js";
@@ -342,6 +342,7 @@ export class AreaView {
               { class: "tags" },
               langs.map(([code, n]) =>
                 this.tagChip({
+                  badge: langFlag(code),
                   label: langName(code),
                   count: n,
                   on: f.languages.has(code),

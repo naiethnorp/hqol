@@ -2,7 +2,7 @@
 
 import { h, clear } from "../core/dom.js";
 import { PLAIN_NS, tagKey } from "../core/model.js";
-import { langName } from "./flags.js";
+import { langFlag, langName } from "./flags.js";
 import { settings } from "../core/settings.js";
 import { textOn } from "../core/highlight.js";
 
@@ -127,12 +127,12 @@ export class Tooltip {
     );
     const meta = [
       item.pages && `${item.pages} pages`,
-      item.language && langName(item.language),
+      item.language && [langFlag(item.language), langName(item.language)],
       item.category,
       item.favorites != null && `♥ ${item.favorites.toLocaleString()}`,
       item.fav && "in your favorites",
     ].filter(Boolean);
-    if (meta.length) side.append(h("div", { class: "meta", text: meta.join(" · ") }));
+    if (meta.length) side.append(h("div", { class: "meta" }, meta.map((m, i) => [i ? " · " : null, m])));
 
     if (item.tags == null) {
       side.append(h("div", { class: "muted", text: item.status === "error" ? `Couldn't load tags: ${item.error}` : "Loading tags…" }));

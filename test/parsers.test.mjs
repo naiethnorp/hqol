@@ -164,13 +164,15 @@ test("koakuma: home page rows (local fixture)", { skip: !existsSync(fx("koakuma/
   assert.equal(new Set(containers).size, containers.length, "each row has its own container");
 });
 
-test("model: language flags", async () => {
-  const { flagOf } = await import("../src/core/model.js");
-  assert.equal(flagOf("ja"), "🇯🇵");
-  assert.equal(flagOf("en"), "🇬🇧");
-  assert.equal(flagOf("zh"), "🇨🇳");
-  assert.equal(flagOf("zxx"), null);
-  assert.equal(flagOf("other"), null);
+test("model: every language with a country has an SVG flag", async () => {
+  const { LANG_COUNTRY } = await import("../src/core/model.js");
+  const { FLAG_SVGS } = await import("../src/view/flag-svgs.js");
+  for (const [lang, cc] of Object.entries(LANG_COUNTRY)) {
+    const s = FLAG_SVGS[cc.toLowerCase()];
+    assert.ok(s?.startsWith("<svg ") && s.endsWith("</svg>"), `${lang} -> ${cc}`);
+    assert.ok(!/xlink|<script|<image|https?:/.test(s), `${cc}: plain shapes only`);
+  }
+  assert.equal(LANG_COUNTRY.zxx, undefined);
 });
 
 test("nhentai: embedded SvelteKit API data (200 only, any parameter order)", { skip: !existsSync(fx("nhentai/language.html")) }, () => {

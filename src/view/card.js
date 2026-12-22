@@ -87,7 +87,7 @@ export function createCard(item, { onRetry, onInfo } = {}) {
     clear(br);
     if (it.language) {
       const b = langBadge(it.language);
-      br.append(h("span", { class: ["chip", "lang", b.flag && "flag"], text: b.text, title: LANGUAGES[it.language] || it.language }));
+      br.append(h("span", { class: ["chip", "lang", b.flag && "flag"], title: LANGUAGES[it.language] || it.language }, b.node));
     }
 
     el.classList.toggle("hl", cls.highlighted);

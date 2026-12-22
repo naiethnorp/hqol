@@ -75,7 +75,7 @@ export const LANGUAGES = {
   other: "Other",
 };
 
-/** Language -> country for its flag (none for zxx / other). */
+/** Language -> country for its flag (none for zxx / other); the flags are in view/flag-svgs.js. */
 export const LANG_COUNTRY = {
   en: "GB",
   ja: "JP",
@@ -90,12 +90,6 @@ export const LANG_COUNTRY = {
   th: "TH",
   id: "ID",
 };
-
-/** Flag emoji for a language code, or null. */
-export function flagOf(lang) {
-  const cc = LANG_COUNTRY[lang];
-  return cc ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : null;
-}
 
 const LANG_ALIASES = {
   english: "en",

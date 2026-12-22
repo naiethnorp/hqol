@@ -390,11 +390,13 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .chip.lang.flag {
   background: none;
   padding: 0;
-  font-size: 18px;
-  line-height: 18px;
-  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", var(--font);
+  display: inline-flex;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
+/* Flags (inline SVG, 4:3): the card badge, and beside a language name. */
+svg.flag { display: inline-block; width: 1.333em; height: 1em; vertical-align: -0.125em; border-radius: 2px; flex: none; }
+.chip.lang.flag svg.flag { width: 20px; height: 15px; vertical-align: top; }
+.tag svg.flag, .tip .meta svg.flag { margin-right: 4px; }
 /* Info button: touch screens only (no hover to show the tooltip there). */
 .card .info { display: none; }
 @media (hover: none) {
