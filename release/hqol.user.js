@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.3.0
+// @version     1.3.1
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -600,10 +600,6 @@
     th: "TH",
     id: "ID"
   };
-  function flagOf(lang) {
-    const cc = LANG_COUNTRY[lang];
-    return cc ? String.fromCodePoint(...[...cc].map((c) => 127397 + c.charCodeAt(0))) : null;
-  }
   var LANG_ALIASES = {
     english: "en",
     gb: "en",
@@ -2453,8 +2449,8 @@
       return JSON.stringify(this.data, null, 2);
     }
     import(json) {
-      const parsed = JSON.parse(json);
-      this.data = fromStored(parsed);
+      const parsed2 = JSON.parse(json);
+      this.data = fromStored(parsed2);
       this.save();
       this.emit("change", { key: "*" });
     }
@@ -3138,11 +3134,13 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .chip.lang.flag {
   background: none;
   padding: 0;
-  font-size: 18px;
-  line-height: 18px;
-  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", var(--font);
+  display: inline-flex;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
+/* Flags (inline SVG, 4:3): the card badge, and beside a language name. */
+svg.flag { display: inline-block; width: 1.333em; height: 1em; vertical-align: -0.125em; border-radius: 2px; flex: none; }
+.chip.lang.flag svg.flag { width: 20px; height: 15px; vertical-align: top; }
+.tag svg.flag, .tip .meta svg.flag { margin-right: 4px; }
 /* Info button: touch screens only (no hover to show the tooltip there). */
 .card .info { display: none; }
 @media (hover: none) {
@@ -3889,37 +3887,59 @@ html[data-hqol-reader] > body { display: none !important; }
     return close;
   }
 
+  // src/view/flag-svgs.js
+  /*! Country flags from flag-icons (https://github.com/lipis/flag-icons),
+   *  MIT License, Copyright (c) 2013 Panayiotis Lipiridis. */
+  var FLAG_SVGS = {
+    gb: '<svg viewBox="0 0 640 480"><path fill="#012169" d="M0 0h640v480H0z"/><path fill="#fff" d="M0 0h80l560 420v60h-80L0 60Zm560 0h80v60L80 480H0v-60Z"/><path fill="#c8102e" d="M373.3 240 640 440v40L320 240ZM320 280 53.3 480H0l320-240ZM0 0l320 240h-53.3L0 40Zm586.7 0H640L320 240v-40Z"/><path fill="#fff" d="M240 0v480h160V0zM0 160v160h640V160z"/><path fill="#c8102e" d="M272 0v480h96V0zM0 192v96h640v-96z"/></svg>',
+    jp: '<svg viewBox="0 0 640 480"><defs><clipPath id="jp-a"><path fill-opacity=".7" d="M-88 32h640v480H-88z"/></clipPath></defs><g fill-rule="evenodd" stroke-width="1pt" clip-path="url(#jp-a)" transform="translate(88 -32)"><path fill="#fff" d="M-128 32h720v480h-720z"/><circle cx="523.1" cy="344.1" r="194.9" fill="#bc002d" transform="translate(-168.4 8.6)scale(.76554)"/></g></svg>',
+    cn: '<svg viewBox="0 0 640 480"><defs><path id="cn-a" fill="#ff0" d="M-.6.8 0-1 .6.8-1-.3h2z"/></defs><path fill="#ee1c25" d="M0 0h640v480H0z"/><use href="#cn-a" width="30" height="20" transform="matrix(71.9991 0 0 72 120 120)"/><use href="#cn-a" width="30" height="20" transform="rotate(239 133.7 -44)scale(23.99992 23.99978)"/><use href="#cn-a" width="30" height="20" transform="rotate(-98.1 185.6 -77)scale(24 23.9997)"/><use href="#cn-a" width="30" height="20" transform="rotate(-74 255.4 -107)scale(23.99998 23.99972)"/><use href="#cn-a" width="30" height="20" transform="rotate(-51.3 344.8 -141.8)scale(23.99989 23.99982)"/></svg>',
+    kr: '<svg viewBox="0 0 640 480"><defs><clipPath id="kr-a"><path fill-opacity=".7" d="M-95.8-.4h682.7v512H-95.8z"/></clipPath></defs><g fill-rule="evenodd" clip-path="url(#kr-a)" transform="translate(89.8 .4)scale(.9375)"><path fill="#fff" d="M-95.8-.4H587v512H-95.8Z"/><g transform="rotate(-56.3 361.6 -101.3)scale(10.66667)"><g id="kr-c"><path id="kr-b" fill="#000001" d="M-6-26H6v2H-6Zm0 3H6v2H-6Zm0 3H6v2H-6Z"/><use href="#kr-b" width="100%" height="100%" y="44"/></g><path stroke="#fff" d="M0 17v10"/><path fill="#cd2e3a" d="M0-12a12 12 0 0 1 0 24Z"/><path fill="#0047a0" d="M0-12a12 12 0 0 0 0 24A6 6 0 0 0 0 0Z"/><circle cy="-6" r="6" fill="#cd2e3a"/></g><g transform="rotate(236.3 191.2 62.2)scale(10.66667)"><use href="#kr-c" width="100%" height="100%"/><path stroke="#fff" d="M0-23.5v3M0 17v3.5m0 3v3"/></g></g></svg>',
+    fr: '<svg viewBox="0 0 640 480"><path fill="#002654" d="M0 0h213.3v480H0z"/><path fill="#fff" d="M213.3 0h213.4v480H213.3z"/><path fill="#ce1126" d="M426.7 0H640v480H426.7z"/></svg>',
+    de: '<svg viewBox="0 0 640 480"><path fill="#ffce00" d="M0 320h640v160H0z"/><path fill="#000001" d="M0 0h640v160H0z"/><path fill="#dd0000" d="M0 160h640v160H0z"/></svg>',
+    ru: '<svg viewBox="0 0 640 480"><path fill="#fff" d="M0 0h640v160H0z"/><path fill="#0039a6" d="M0 160h640v160H0z"/><path fill="#d52b1e" d="M0 320h640v160H0z"/></svg>',
+    vn: '<svg viewBox="0 0 640 480"><defs><clipPath id="vn-a"><path fill-opacity=".7" d="M-85.3 0h682.6v512H-85.3z"/></clipPath></defs><g fill-rule="evenodd" clip-path="url(#vn-a)" transform="translate(80)scale(.9375)"><path fill="#da251d" d="M-128 0h768v512h-768z"/><path fill="#ff0" d="M349.6 381 260 314.3l-89 67.3L204 272l-89-67.7 110.1-1 34.2-109.4L294 203l110.1.1-88.5 68.4 33.9 109.6z"/></g></svg>',
+    th: '<svg viewBox="0 0 640 480"><g fill-rule="evenodd"><path fill="#f4f5f8" d="M0 0h640v480H0z"/><path fill="#2d2a4a" d="M0 162.5h640v160H0z"/><path fill="#a51931" d="M0 0h640v82.5H0zm0 400h640v80H0z"/></g></svg>',
+    id: '<svg viewBox="0 0 640 480"><path fill="#e70011" d="M0 0h640v240H0Z"/><path fill="#fff" d="M0 240h640v240H0Z"/></svg>',
+    es: '<svg viewBox="0 0 640 480"><path fill="#aa151b" d="M0 0h640v480H0z"/><path fill="#f1bf00" d="M0 120h640v240H0z"/></svg>',
+    br: '<svg viewBox="0 0 640 480"><path fill="#229e45" d="M0 0h640v480H0z"/><path fill="#f8e509" d="m320 48 272 192-272 192L48 240z"/><circle cx="320" cy="240" r="105" fill="#2b49a3"/><path fill="#fff" d="M218 214a106 106 0 0 1 203 45 230 230 0 0 0-203-45z"/></svg>'
+  };
+
   // src/view/flags.js
-  var supported;
-  function flagsSupported() {
-    if (supported !== void 0) return supported;
-    supported = false;
-    try {
-      const c = document.createElement("canvas");
-      c.width = c.height = 24;
-      const g = c.getContext("2d", { willReadFrequently: true });
-      g.textBaseline = "top";
-      g.font = '20px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", sans-serif';
-      g.fillText(flagOf("ja"), 0, 0);
-      const d = g.getImageData(0, 0, 24, 24).data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] > 100 && d[i] > 150 && d[i + 1] < 90 && d[i + 2] < 90) {
-          supported = true;
-          break;
-        }
-      }
-    } catch {
+  var parsed = /* @__PURE__ */ new Map();
+  var seq = 0;
+  function flagSvg(lang) {
+    const cc = LANG_COUNTRY[lang]?.toLowerCase();
+    const src = cc && FLAG_SVGS[cc];
+    if (!src) return null;
+    let tpl = parsed.get(cc);
+    if (!tpl) {
+      const doc = new DOMParser().parseFromString(src.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'), "image/svg+xml");
+      tpl = doc.documentElement;
+      if (tpl.nodeName !== "svg") return null;
+      parsed.set(cc, tpl);
     }
-    return supported;
+    const svg2 = document.importNode(tpl, true);
+    const n = ++seq;
+    for (const el of svg2.querySelectorAll("[id]")) el.id = `${el.id}-${n}`;
+    for (const el of svg2.querySelectorAll("[clip-path], [href]")) {
+      for (const a of ["clip-path", "href"]) {
+        const v = el.getAttribute(a);
+        if (v) el.setAttribute(a, v.replace(/#([\w-]+)/, `#$1-${n}`));
+      }
+    }
+    svg2.setAttribute("class", "flag");
+    svg2.setAttribute("aria-hidden", "true");
+    svg2.setAttribute("preserveAspectRatio", "none");
+    return svg2;
   }
   function langBadge(lang) {
-    const f = flagOf(lang);
-    return f && flagsSupported() ? { text: f, flag: true } : { text: lang, flag: false };
+    const svg2 = flagSvg(lang);
+    return svg2 ? { node: svg2, flag: true } : { node: lang, flag: false };
   }
+  var langFlag = flagSvg;
   function langName(lang) {
-    const name = LANGUAGES[lang] || lang;
-    const f = flagOf(lang);
-    return f && flagsSupported() ? `${f} ${name}` : name;
+    return LANGUAGES[lang] || lang;
   }
 
   // src/view/card.js
@@ -3987,7 +4007,7 @@ html[data-hqol-reader] > body { display: none !important; }
       clear(br);
       if (it.language) {
         const b = langBadge(it.language);
-        br.append(h("span", { class: ["chip", "lang", b.flag && "flag"], text: b.text, title: LANGUAGES[it.language] || it.language }));
+        br.append(h("span", { class: ["chip", "lang", b.flag && "flag"], title: LANGUAGES[it.language] || it.language }, b.node));
       }
       el.classList.toggle("hl", cls.highlighted);
       el.classList.toggle("blocked", cls.blocked.length > 0);
@@ -4123,12 +4143,12 @@ html[data-hqol-reader] > body { display: none !important; }
       );
       const meta = [
         item.pages && `${item.pages} pages`,
-        item.language && langName(item.language),
+        item.language && [langFlag(item.language), langName(item.language)],
         item.category,
         item.favorites != null && `♥ ${item.favorites.toLocaleString()}`,
         item.fav && "in your favorites"
       ].filter(Boolean);
-      if (meta.length) side.append(h("div", { class: "meta", text: meta.join(" · ") }));
+      if (meta.length) side.append(h("div", { class: "meta" }, meta.map((m, i) => [i ? " · " : null, m])));
       if (item.tags == null) {
         side.append(h("div", { class: "muted", text: item.status === "error" ? `Couldn't load tags: ${item.error}` : "Loading tags…" }));
         return;
@@ -4530,6 +4550,7 @@ html[data-hqol-reader] > body { display: none !important; }
                 { class: "tags" },
                 langs.map(
                   ([code, n]) => this.tagChip({
+                    badge: langFlag(code),
                     label: langName(code),
                     count: n,
                     on: f.languages.has(code),
@@ -6362,8 +6383,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.3.0";
-  var BUILD = "2026-12-18T07:30:59.045Z";
+  var VERSION = "1.3.1";
+  var BUILD = "2026-12-22T03:17:27.604Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
