@@ -6408,7 +6408,7 @@ html[data-hqol-reader] > body { display: none !important; }
 
   // src/main.js
   var VERSION = "1.4.0";
-  var BUILD = "2026-12-26T12:31:27.713Z";
+  var BUILD = "2026-12-26T12:32:01.924Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
