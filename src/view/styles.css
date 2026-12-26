@@ -370,6 +370,9 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .chip.badge.img { padding: 1px 2px; display: inline-flex; align-items: center; }
 .chip.badge.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
 .chip.code { --chip-bg: var(--accent); }
+.chip.ico { display: inline-flex; align-items: center; gap: 3px; }
+.chip.ico > .ic { flex: none; }
+.chip.favs > .ic { color: #ff8fa3; }
 /* On the cover (highlight and ticked-tag chips, page count): background at
    70%, text / emoji / image at 90%. Opacity covers both, so the background
    moves to a layer behind at 0.7 / 0.9 of the chip's 0.9. */

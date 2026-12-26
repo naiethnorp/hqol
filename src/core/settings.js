@@ -45,7 +45,7 @@ export const DEFAULTS = {
   readerDir: "auto", // auto (the site's) | ltr | rtl
   readerPreload: 20, // pages loaded ahead
   readerRemember: true, // keep the last page read per gallery (continue, "12/42" on cards)
-  sort: "default", // default | pages-asc | pages-desc | highlight-first | fav-first
+  sort: "default", // default | pages-asc | pages-desc | highlight-first | fav-first | favs-desc (sites with favorite counts)
   galleryDays: 30, // forget gallery info not seen for this many days
   galleryMax: 20000, // per site; least recently seen go first
   queueDelay: 0, // extra ms between requests (added to the site default)

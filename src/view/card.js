@@ -1,6 +1,6 @@
 // One gallery card, rendered from an Item + its classification.
 
-import { h, clear } from "../core/dom.js";
+import { h, clear, svg } from "../core/dom.js";
 import { langBadge } from "./flags.js";
 import { highlightBadge } from "./badge.js";
 import { progressLabel } from "../core/readdb.js";
@@ -10,6 +10,19 @@ import { settings, cardSizeNow } from "../core/settings.js";
 const SIZES_PX = { s: 200, m: 260, l: 340 };
 /** Tallest card thumbnail, as height / width (a usual cover is about 1.43). */
 const MAX_TALL = 1.6;
+
+const icon = (d) =>
+  svg("svg", { class: "ic", viewBox: "0 0 24 24", width: "12", height: "12", fill: "currentColor", "aria-hidden": "true" }, svg("path", { d }));
+// An open book, and a heart.
+const BOOK = "M12 6.5C10.3 5.2 7.9 4.5 5 4.5c-1 0-2 .1-3 .3v14c1-.2 2-.3 3-.3 2.9 0 5.3.7 7 2 1.7-1.3 4.1-2 7-2 1 0 2 .1 3 .3v-14c-1-.2-2-.3-3-.3-2.9 0-5.3.7-7 2Zm-1 11.6c-1.7-.8-3.7-1.1-6-1.1-.4 0-.7 0-1 .1V6.6c.3 0 .7-.1 1-.1 2.4 0 4.4.5 6 1.5v10.1Zm9-1c-.3-.1-.6-.1-1-.1-2.3 0-4.3.3-6 1.1V8c1.6-1 3.6-1.5 6-1.5.3 0 .7 0 1 .1v10.5Z";
+const HEART = "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.1 4.4 2.4h2c.8-1.3 2.3-2.4 4.4-2.4 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21Z";
+
+/** 1234 -> "1.2k", 25000 -> "25k". */
+function compact(n) {
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return `${k < 10 ? Math.floor(k * 10) / 10 : Math.floor(k)}k`;
+}
 
 export function createCard(item, { onRetry, onInfo } = {}) {
   const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
@@ -81,8 +94,10 @@ export function createCard(item, { onRetry, onInfo } = {}) {
 
     clear(bl);
     const read = progressLabel(it.read, it.pages);
-    if (read) bl.append(h("span", { class: ["chip", "read", read.done && "done"], text: read.text, title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }));
-    else if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
+    if (read) bl.append(h("span", { class: ["chip", "ico", "read", read.done && "done"], title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }, icon(BOOK), read.text));
+    else if (it.pages) bl.append(h("span", { class: "chip ico", title: `${it.pages} pages` }, icon(BOOK), String(it.pages)));
+    if (it.favorites != null)
+      bl.append(h("span", { class: "chip ico favs", title: `Favorited ${it.favorites.toLocaleString()} times` }, icon(HEART), compact(it.favorites)));
 
     clear(br);
     if (it.language) {

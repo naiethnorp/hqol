@@ -79,6 +79,7 @@ const SORTS = [
   ["default", "Site order"],
   ["highlight-first", "Highlighted first"],
   ["fav-first", "Favorites first"],
+  ["favs-desc", "Most favorited", "favCount"],
   ["pages-desc", "Most pages"],
   ["pages-asc", "Fewest pages"],
 ];
@@ -188,7 +189,7 @@ export class AreaView {
       h(
         "select",
         { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
-        SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v })),
+        this.sorts().map(([v, label]) => h("option", { value: v, text: label, selected: this.sortMode() === v })),
       );
     // One in the bar, one in the ⋯ menu (very narrow bars), kept in step by applySort.
     this.sortSel = sortSelect();
@@ -599,16 +600,27 @@ export class AreaView {
   onUpdate(it) {
     const card = this.cards.get(it.id);
     if (card) card.update(it, this.filter.classify(it));
-    if (settings.get("sort") !== "default") this.applySort();
+    if (this.sortMode() !== "default") this.applySort();
     this.tooltip.refresh(it.id);
     this.afterChange();
+  }
+
+  /** The sorts this site can do (some need data only some sites have). */
+  sorts() {
+    return SORTS.filter(([, , cap]) => !cap || this.site.capabilities?.[cap]);
+  }
+
+  /** The sort setting, or "default" where this site can't do it. */
+  sortMode() {
+    const mode = settings.get("sort");
+    return this.sorts().some(([v]) => v === mode) ? mode : "default";
   }
 
   /** Sort with CSS `order`, so cards never move in the DOM. */
   applySort() {
     clearTimeout(this.sortTimer);
     this.sortTimer = setTimeout(() => {
-      const mode = settings.get("sort");
+      const mode = this.sortMode();
       const list = this.store.list();
       if (this.sortSel) this.sortSel.value = this.menuSort.value = mode;
       const idx = new Map(list.map((it, i) => [it.id, i]));
@@ -618,6 +630,7 @@ export class AreaView {
         "fav-first": (it) => (it.fav ? 0 : 1),
         "pages-desc": (it) => -(it.pages || 0),
         "pages-asc": (it) => it.pages || 1e9,
+        "favs-desc": (it) => -(it.favorites ?? -1),
       }[mode] || (() => 0);
       const sorted = [...list].sort((a, b) => key(a) - key(b) || idx.get(a.id) - idx.get(b.id));
       sorted.forEach((it, i) => {

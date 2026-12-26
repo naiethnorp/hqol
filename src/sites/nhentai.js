@@ -238,7 +238,7 @@ export default {
   // #svelte-announcer once mounted, so mount after that (or after a timeout).
   ready: () => waitFor(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
   queue: { concurrency: 2, delay: 250 },
-  capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
+  capabilities: { favorites: true, favCount: true, language: true, pageCount: true, pagination: true },
   highlightTags: defaultHighlights(),
 
   isChallenge(text) {
