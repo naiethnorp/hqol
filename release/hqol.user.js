@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.3.1
+// @version     1.4.0
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -978,7 +978,7 @@
     // #svelte-announcer once mounted, so mount after that (or after a timeout).
     ready: () => waitFor2(() => document.getElementById("svelte-announcer"), READY_TIMEOUT_MS),
     queue: { concurrency: 2, delay: 250 },
-    capabilities: { favorites: true, language: true, pageCount: true, pagination: true },
+    capabilities: { favorites: true, favCount: true, language: true, pageCount: true, pagination: true },
     highlightTags: defaultHighlights(),
     isChallenge(text) {
       return text.length < 2e4 && /<title>Just a moment|cf-chl-|challenge-platform/i.test(text);
@@ -2332,7 +2332,7 @@
     readerRemember: true,
     // keep the last page read per gallery (continue, "12/42" on cards)
     sort: "default",
-    // default | pages-asc | pages-desc | highlight-first | fav-first
+    // default | pages-asc | pages-desc | highlight-first | fav-first | favs-desc (sites with favorite counts)
     galleryDays: 30,
     // forget gallery info not seen for this many days
     galleryMax: 2e4,
@@ -3114,6 +3114,9 @@ label.check input { accent-color: var(--accent); margin: 0; }
 .chip.badge.img { padding: 1px 2px; display: inline-flex; align-items: center; }
 .chip.badge.img img { height: 16px; width: auto; max-width: 32px; object-fit: contain; display: block; }
 .chip.code { --chip-bg: var(--accent); }
+.chip.ico { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 18px; }
+.chip.ico > .ic { flex: none; }
+.chip.favs > .ic { color: #ff8fa3; }
 /* On the cover (highlight and ticked-tag chips, page count): background at
    70%, text / emoji / image at 90%. Opacity covers both, so the background
    moves to a layer behind at 0.7 / 0.9 of the chip's 0.9. */
@@ -3945,6 +3948,14 @@ html[data-hqol-reader] > body { display: none !important; }
   // src/view/card.js
   var SIZES_PX = { s: 200, m: 260, l: 340 };
   var MAX_TALL = 1.6;
+  var icon = (d) => svg("svg", { class: "ic", viewBox: "0 0 24 24", width: "14", height: "14", fill: "currentColor", "aria-hidden": "true" }, svg("path", { d }));
+  var BOOK = "M12 6.5C10.3 5.2 7.9 4.5 5 4.5c-1 0-2 .1-3 .3v14c1-.2 2-.3 3-.3 2.9 0 5.3.7 7 2 1.7-1.3 4.1-2 7-2 1 0 2 .1 3 .3v-14c-1-.2-2-.3-3-.3-2.9 0-5.3.7-7 2Zm-1 11.6c-1.7-.8-3.7-1.1-6-1.1-.4 0-.7 0-1 .1V6.6c.3 0 .7-.1 1-.1 2.4 0 4.4.5 6 1.5v10.1Zm9-1c-.3-.1-.6-.1-1-.1-2.3 0-4.3.3-6 1.1V8c1.6-1 3.6-1.5 6-1.5.3 0 .7 0 1 .1v10.5Z";
+  var HEART2 = "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.1 4.4 2.4h2c.8-1.3 2.3-2.4 4.4-2.4 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21Z";
+  function compact(n) {
+    if (n < 1e3) return String(n);
+    const k = n / 1e3;
+    return `${k < 10 ? Math.floor(k * 10) / 10 : Math.floor(k)}k`;
+  }
   function createCard(item, { onRetry, onInfo } = {}) {
     const img = h("img", { loading: "lazy", decoding: "async", alt: "", referrerpolicy: "no-referrer-when-downgrade" });
     const tl = h("div", { class: "ov tl" });
@@ -4002,8 +4013,10 @@ html[data-hqol-reader] > body { display: none !important; }
       if (it.fav) heartSlot.append(h("span", { class: "heart", text: "♥", title: "In your favorites" }));
       clear(bl);
       const read = progressLabel(it.read, it.pages);
-      if (read) bl.append(h("span", { class: ["chip", "read", read.done && "done"], text: read.text, title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }));
-      else if (it.pages) bl.append(h("span", { class: "chip", text: `${it.pages}p` }));
+      if (read) bl.append(h("span", { class: ["chip", "ico", "read", read.done && "done"], title: read.done ? "Read to the end" : `Read up to page ${it.read.page}` }, icon(BOOK), read.text));
+      else if (it.pages) bl.append(h("span", { class: "chip ico", title: `${it.pages} pages` }, icon(BOOK), String(it.pages)));
+      if (it.favorites != null)
+        bl.append(h("span", { class: "chip ico favs", title: `Favorited ${it.favorites.toLocaleString()} times` }, icon(HEART2), compact(it.favorites)));
       clear(br);
       if (it.language) {
         const b = langBadge(it.language);
@@ -4273,6 +4286,7 @@ html[data-hqol-reader] > body { display: none !important; }
     ["default", "Site order"],
     ["highlight-first", "Highlighted first"],
     ["fav-first", "Favorites first"],
+    ["favs-desc", "Most favorited", "favCount"],
     ["pages-desc", "Most pages"],
     ["pages-asc", "Fewest pages"]
   ];
@@ -4354,10 +4368,10 @@ html[data-hqol-reader] > body { display: none !important; }
     buildToolbar() {
       const paginate = this.area.paginate;
       this.modeBtns = MODES.map(
-        ([m, label, icon, title]) => h(
+        ([m, label, icon2, title]) => h(
           "button",
           { title, "aria-label": label, onclick: () => this.actions.setMode(m) },
-          h("span", { class: "ic", text: icon }),
+          h("span", { class: "ic", text: icon2 }),
           h("span", { class: "lbl", text: label })
         )
       );
@@ -4389,7 +4403,7 @@ html[data-hqol-reader] > body { display: none !important; }
       const sortSelect = () => h(
         "select",
         { title: "Sort the loaded galleries", "aria-label": "Sort", onchange: (e) => settings.set("sort", e.target.value) },
-        SORTS.map(([v, label]) => h("option", { value: v, text: label, selected: settings.get("sort") === v }))
+        this.sorts().map(([v, label]) => h("option", { value: v, text: label, selected: this.sortMode() === v }))
       );
       this.sortSel = sortSelect();
       this.menuSort = sortSelect();
@@ -4471,9 +4485,9 @@ html[data-hqol-reader] > body { display: none !important; }
     syncToolbar() {
       if (!this.primary) return;
       this.modeBtns.forEach((b, i) => b.classList.toggle("on", MODES[i][0] === this.filter.mode));
-      const [label, icon, title] = HIDE_MODES[this.filter.hideMode];
+      const [label, icon2, title] = HIDE_MODES[this.filter.hideMode];
       this.hideLbl.textContent = label;
-      this.hideIc.textContent = icon;
+      this.hideIc.textContent = icon2;
       this.hideBtn.title = title;
       this.hideBtn.setAttribute("aria-label", `Hidden galleries: ${label}`);
       this.hideBtn.classList.toggle("on", this.filter.hideMode === "remove");
@@ -4785,15 +4799,24 @@ html[data-hqol-reader] > body { display: none !important; }
     onUpdate(it) {
       const card = this.cards.get(it.id);
       if (card) card.update(it, this.filter.classify(it));
-      if (settings.get("sort") !== "default") this.applySort();
+      if (this.sortMode() !== "default") this.applySort();
       this.tooltip.refresh(it.id);
       this.afterChange();
+    }
+    /** The sorts this site can do (some need data only some sites have). */
+    sorts() {
+      return SORTS.filter(([, , cap]) => !cap || this.site.capabilities?.[cap]);
+    }
+    /** The sort setting, or "default" where this site can't do it. */
+    sortMode() {
+      const mode = settings.get("sort");
+      return this.sorts().some(([v]) => v === mode) ? mode : "default";
     }
     /** Sort with CSS `order`, so cards never move in the DOM. */
     applySort() {
       clearTimeout(this.sortTimer);
       this.sortTimer = setTimeout(() => {
-        const mode = settings.get("sort");
+        const mode = this.sortMode();
         const list = this.store.list();
         if (this.sortSel) this.sortSel.value = this.menuSort.value = mode;
         const idx = new Map(list.map((it, i) => [it.id, i]));
@@ -4802,7 +4825,8 @@ html[data-hqol-reader] > body { display: none !important; }
           "highlight-first": (it) => this.filter.classify(it).highlighted ? 0 : 1,
           "fav-first": (it) => it.fav ? 0 : 1,
           "pages-desc": (it) => -(it.pages || 0),
-          "pages-asc": (it) => it.pages || 1e9
+          "pages-asc": (it) => it.pages || 1e9,
+          "favs-desc": (it) => -(it.favorites ?? -1)
         }[mode] || (() => 0);
         const sorted = [...list].sort((a, b) => key(a) - key(b) || idx.get(a.id) - idx.get(b.id));
         sorted.forEach((it, i) => {
@@ -6383,8 +6407,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.3.1";
-  var BUILD = "2026-12-22T03:17:27.604Z";
+  var VERSION = "1.4.0";
+  var BUILD = "2026-12-26T12:31:27.713Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
