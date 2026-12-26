@@ -7,11 +7,12 @@ Your QoL H Tools.
 A userscript (Tampermonkey) that replaces the gallery lists and the reader of supported sites with one gallery view and one reader that look and work the same everywhere. It shows each gallery's tags, page count, language and favorite status, lets you highlight galleries by tag, show only those, or blur or remove galleries by tag, and remembers where you stopped reading.
 
 ## Gallery view
-- Cards with page count, language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hidden tag (`yaoi` by default) are blurred out, clear on hover, or removed; reading progress as `12/42` (`✓` when finished)
+- Cards with page count (📖), how many people favorited it (♥, where the site gives that), language, ♥ for your favorites, and highlight-tag chips (e.g. `N`, `C`); galleries with a hidden tag (`yaoi` by default) are blurred out, clear on hover, or removed; reading progress as `12/42` (`✓` when finished)
 - Hover tooltip with every tag, grouped by namespace, plus a larger preview; on phones and other touch screens, an ⓘ button on each card opens the same as a bottom sheet
 - Tag panel: highlight tags, hide tags, picked tags added through a search with suggestions from the loaded galleries (Enter highlights, Shift+Enter or ⊘ hides; click a picked tag to switch between highlight and hide, × to remove), language filter
 - Author panel: the same for artists, groups and circles (highlight and hide lists, where one name matches all three, plus picked authors)
 - Two modes: **All** (highlighted tags marked) and **Only** (just galleries with a highlighted tag); galleries with a hidden tag are blurred or removed (**Blur** / **Remove** button) in both
+- Sort the loaded galleries: site order, highlighted first, favorites first, most favorited (where the site gives favorite counts), most or fewest pages
 - Load more pages into the same view, optional infinite scroll (Settings)
 - Page state (mode, ticked and hidden tags, blur / remove, pages loaded) is kept per tab in sessionStorage: reload or back restores it, the URL stays clean. The extra pages loaded come back only with Back/Forward (e.g. after opening a gallery); a reload or a link starts at one page again. Menu → "copy link with current view" gives a `#hqol=…` link for bookmarks; opening it restores the view and removes the anchor
 - One-row toolbar on every screen: on narrower ones the stats get short and pages per load, settings and the site's view move into the ⋯ menu; on phones the labels become icons
