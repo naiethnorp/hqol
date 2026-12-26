@@ -12,7 +12,7 @@ const SIZES_PX = { s: 200, m: 260, l: 340 };
 const MAX_TALL = 1.6;
 
 const icon = (d) =>
-  svg("svg", { class: "ic", viewBox: "0 0 24 24", width: "12", height: "12", fill: "currentColor", "aria-hidden": "true" }, svg("path", { d }));
+  svg("svg", { class: "ic", viewBox: "0 0 24 24", width: "14", height: "14", fill: "currentColor", "aria-hidden": "true" }, svg("path", { d }));
 // An open book, and a heart.
 const BOOK = "M12 6.5C10.3 5.2 7.9 4.5 5 4.5c-1 0-2 .1-3 .3v14c1-.2 2-.3 3-.3 2.9 0 5.3.7 7 2 1.7-1.3 4.1-2 7-2 1 0 2 .1 3 .3v-14c-1-.2-2-.3-3-.3-2.9 0-5.3.7-7 2Zm-1 11.6c-1.7-.8-3.7-1.1-6-1.1-.4 0-.7 0-1 .1V6.6c.3 0 .7-.1 1-.1 2.4 0 4.4.5 6 1.5v10.1Zm9-1c-.3-.1-.6-.1-1-.1-2.3 0-4.3.3-6 1.1V8c1.6-1 3.6-1.5 6-1.5.3 0 .7 0 1 .1v10.5Z";
 const HEART = "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.1 4.4 2.4h2c.8-1.3 2.3-2.4 4.4-2.4 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21Z";
