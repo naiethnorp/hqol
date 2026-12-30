@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        HQoL
 // @namespace   https://greasyfork.org/users/801832
-// @version     1.4.0
+// @version     1.4.1
 // @description Your QoL H Tools
 // @author      Naieth
 // @license     AGPL-3.0-or-later
@@ -3375,6 +3375,19 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .r-edge.done::before { opacity: 0.25; }
 .reader[data-dir="rtl"] .r-edge::before { inset: 0 0 0 auto; }
 
+/* the bars' numbers in the corners, only while the bars are hidden */
+.r-mini {
+  position: absolute; right: 10px; z-index: 1; padding: 1px 8px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; line-height: 18px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.2s;
+}
+.r-mini-top { top: 8px; }
+.r-mini-bottom { bottom: 8px; }
+.r-mini.done { color: var(--ok); }
+.r-mini.bad { color: var(--warn); }
+.reader.idle .r-mini { opacity: 0.8; }
+
 /* page grid */
 .r-grid { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, 0.82); overflow: auto; padding: 56px 16px 24px; }
 .r-grid[hidden] { display: none; }
@@ -5464,10 +5477,12 @@ html[data-hqol-reader] > body { display: none !important; }
         h("div", { class: "r-opts" }, this.modeBtn, this.fitBtn, this.dirBtn, btn("▦", "Page grid (g)", () => this.toggleGrid(), "icon"))
       );
       this.edgeLine = h("div", { class: "r-edge" });
+      this.miniPos = h("div", { class: "r-mini r-mini-top" });
+      this.miniChip = h("div", { class: "r-mini r-mini-bottom" });
       this.stage = h("div", { class: "r-stage", tabindex: "-1", onclick: (e) => this.onStageClick(e) });
       this.stage.addEventListener("scroll", () => this.onScroll(), { passive: true });
       this.grid = h("div", { class: "r-grid", hidden: true, onclick: (e) => e.target === this.grid && this.toggleGrid(false) });
-      this.el = h("div", { class: "reader" }, this.stage, this.top, this.bottom, this.edgeLine, this.grid);
+      this.el = h("div", { class: "reader" }, this.stage, this.top, this.bottom, this.edgeLine, this.miniPos, this.miniChip, this.grid);
       for (const bar of [this.top, this.bottom]) {
         bar.addEventListener("mouseenter", () => this.overBars = true);
         bar.addEventListener("mouseleave", () => this.overBars = false);
@@ -5730,6 +5745,7 @@ html[data-hqol-reader] > body { display: none !important; }
       const c = this.c;
       if (this.root.shadow.activeElement !== this.pageInput) this.pageInput.value = String(c.cur + 1);
       this.slider.value = String(c.cur + 1);
+      this.miniPos.textContent = `${c.cur + 1} / ${c.data.pages.length}`;
       this.renderChip();
       this.markGrid();
     }
@@ -5752,6 +5768,8 @@ html[data-hqol-reader] > body { display: none !important; }
       this.chip.textContent = total ? `▾ ${loaded}/${total}${failed ? ` · ${failed}!` : ""}` : "▾ end";
       this.chip.className = `r-chip${done2 ? " done" : ""}${failed ? " bad" : ""}`;
       this.chip.title = total ? `${loaded} of the next ${total} pages loaded${failed ? `, ${failed} failed` : ""}` : "Last page";
+      this.miniChip.textContent = this.chip.textContent;
+      this.miniChip.className = `r-mini r-mini-bottom${done2 ? " done" : ""}${failed ? " bad" : ""}`;
       const pct = total ? loaded / total * 100 : 100;
       this.edgeLine.style.setProperty("--p", `${pct}%`);
       this.edgeLine.classList.toggle("done", done2);
@@ -6407,8 +6425,8 @@ html[data-hqol-reader] > body { display: none !important; }
   }
 
   // src/main.js
-  var VERSION = "1.4.0";
-  var BUILD = "2026-12-26T12:32:01.924Z";
+  var VERSION = "1.4.1";
+  var BUILD = "2026-12-30T06:07:57.962Z";
   var site = findSite(window.location);
   if (site) {
     console.info(`[hqol] v${VERSION} (${BUILD}) on ${site.id}`);
