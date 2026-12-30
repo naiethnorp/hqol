@@ -99,6 +99,9 @@ export class ReaderView {
       h("div", { class: "r-opts" }, this.modeBtn, this.fitBtn, this.dirBtn, btn("▦", "Page grid (g)", () => this.toggleGrid(), "icon")),
     );
     this.edgeLine = h("div", { class: "r-edge" });
+    // Just the numbers, in the corners while the bars are hidden.
+    this.miniPos = h("div", { class: "r-mini r-mini-top" });
+    this.miniChip = h("div", { class: "r-mini r-mini-bottom" });
     // Focusable, and focused on open: with the site's page hidden, Firefox
     // drops key presses after a click on the page unless something visible
     // has the focus.
@@ -106,7 +109,7 @@ export class ReaderView {
     this.stage.addEventListener("scroll", () => this.onScroll(), { passive: true });
     this.grid = h("div", { class: "r-grid", hidden: true, onclick: (e) => e.target === this.grid && this.toggleGrid(false) });
 
-    this.el = h("div", { class: "reader" }, this.stage, this.top, this.bottom, this.edgeLine, this.grid);
+    this.el = h("div", { class: "reader" }, this.stage, this.top, this.bottom, this.edgeLine, this.miniPos, this.miniChip, this.grid);
     for (const bar of [this.top, this.bottom]) {
       bar.addEventListener("mouseenter", () => (this.overBars = true));
       bar.addEventListener("mouseleave", () => (this.overBars = false));
@@ -399,6 +402,7 @@ export class ReaderView {
     const c = this.c;
     if (this.root.shadow.activeElement !== this.pageInput) this.pageInput.value = String(c.cur + 1);
     this.slider.value = String(c.cur + 1);
+    this.miniPos.textContent = `${c.cur + 1} / ${c.data.pages.length}`;
     this.renderChip();
     this.markGrid();
   }
@@ -424,6 +428,8 @@ export class ReaderView {
     this.chip.textContent = total ? `▾ ${loaded}/${total}${failed ? ` · ${failed}!` : ""}` : "▾ end";
     this.chip.className = `r-chip${done ? " done" : ""}${failed ? " bad" : ""}`;
     this.chip.title = total ? `${loaded} of the next ${total} pages loaded${failed ? `, ${failed} failed` : ""}` : "Last page";
+    this.miniChip.textContent = this.chip.textContent;
+    this.miniChip.className = `r-mini r-mini-bottom${done ? " done" : ""}${failed ? " bad" : ""}`;
     const pct = total ? (loaded / total) * 100 : 100;
     this.edgeLine.style.setProperty("--p", `${pct}%`);
     this.edgeLine.classList.toggle("done", done);

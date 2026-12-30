@@ -24,7 +24,7 @@ A userscript (Tampermonkey) that replaces the gallery lists and the reader of su
 - Page grid (`g`), page slider, page number box. The bars stay out of the way: turning pages never shows them; they come up when the mouse goes to the top or bottom edge or on a tap in the middle, and hide again after 2 s (4 s on touch screens)
 - On touch screens: swipe left or right to turn (only once a zoomed or wide page can't scroll further that way), swipe up from the bottom edge for the page grid and down to close it; while pinch-zoomed, swipes and taps don't turn pages; in the strip, scrolling down hides the bars and scrolling up brings them back
 - ♥ adds or removes the favorite through the site's own endpoint
-- Loads 20 pages ahead, 3 at a time, current page first. A chip (`▾ 14/20`) and a line under the slider show how many are ready; a thin line at the bottom edge stays while the bars are hidden
+- Loads 20 pages ahead, 3 at a time, current page first. A chip (`▾ 14/20`) and a line under the slider show how many are ready; while the bars are hidden, a thin line stays at the bottom edge and small numbers stay in the corners: the page and total (`12 / 42`) top right, pages loaded ahead bottom right
 - Remembers the last page read per gallery (on by default, Settings → Reader): opening a gallery at page 1 offers "Continue at page 12"
 - The address bar follows the page (`replaceState`), so reload and bookmarks land on the same page and Back leaves the reader in one step
 - A bot check at the reader's URL (one that asks you to click) is left alone; the reader mounts once the real page is there

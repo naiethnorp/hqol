@@ -631,6 +631,19 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .r-edge.done::before { opacity: 0.25; }
 .reader[data-dir="rtl"] .r-edge::before { inset: 0 0 0 auto; }
 
+/* the bars' numbers in the corners, only while the bars are hidden */
+.r-mini {
+  position: absolute; right: 10px; z-index: 1; padding: 1px 8px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; line-height: 18px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.2s;
+}
+.r-mini-top { top: 8px; }
+.r-mini-bottom { bottom: 8px; }
+.r-mini.done { color: var(--ok); }
+.r-mini.bad { color: var(--warn); }
+.reader.idle .r-mini { opacity: 0.8; }
+
 /* page grid */
 .r-grid { position: absolute; inset: 0; z-index: 3; background: rgba(0, 0, 0, 0.82); overflow: auto; padding: 56px 16px 24px; }
 .r-grid[hidden] { display: none; }
